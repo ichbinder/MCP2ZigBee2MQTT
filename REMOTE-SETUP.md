@@ -121,7 +121,8 @@ Transport Mode: http
 ...
 ✓ HTTP Server listening on port 3235
   - Health: http://localhost:3235/health
-  - MCP SSE: http://localhost:3235/sse
+  - MCP (Streamable HTTP): http://localhost:3235/mcp
+  - MCP (legacy SSE): http://localhost:3235/sse
   - API Key authentication enabled
 ```
 
@@ -169,7 +170,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
 {
   "mcpServers": {
     "zigbee2mqtt": {
-      "url": "http://your-server.local:3235/sse",
+      "url": "http://your-server.local:3235/mcp",
       "headers": {
         "Authorization": "Bearer your-super-secret-api-key-here"
       }
@@ -215,7 +216,7 @@ chmod +x ~/ssh-tunnel-zigbee.sh
 {
   "mcpServers": {
     "zigbee2mqtt": {
-      "url": "http://localhost:3235/sse",
+      "url": "http://localhost:3235/mcp",
       "headers": {
         "Authorization": "Bearer your-super-secret-api-key-here"
       }
@@ -405,7 +406,7 @@ Claude Desktop config with HTTPS:
 {
   "mcpServers": {
     "zigbee2mqtt": {
-      "url": "https://zigbee.your-domain.com/sse",
+      "url": "https://zigbee.your-domain.com/mcp",
       "headers": {
         "Authorization": "Bearer your-api-key"
       }
@@ -475,7 +476,7 @@ docker compose -f docker-compose-remote.yml up -d
 ~/ssh-tunnel-zigbee.sh
 
 # Claude Desktop Config:
-# http://localhost:3235/sse with API key
+# http://localhost:3235/mcp with API key
 ```
 
 **Done!** 🎉
