@@ -147,6 +147,8 @@ All settings are environment variables (see [`.env.example`](.env.example)):
 | `get_device_documentation` | Link to the device page on zigbee2mqtt.io |
 | `get_recent_devices` | Devices added in the last N days (default 7) |
 
+Every tool declares [MCP tool annotations](https://modelcontextprotocol.io/specification/server/tools). All tools except `send_command` only read the server's database, so clients can run them without asking first.
+
 Devices are addressed by friendly name or IEEE address. Things you can ask:
 
 - "Which lamps are in the living room?"

@@ -77,6 +77,31 @@ describe('ZigbeeMcpServer tools', () => {
     }
   });
 
+  it('declares all four annotation hints on every tool', async () => {
+    const { tools } = await client.listTools();
+    for (const tool of tools) {
+      expect(tool.annotations, tool.name).toMatchObject({
+        readOnlyHint: expect.any(Boolean),
+        destructiveHint: expect.any(Boolean),
+        idempotentHint: expect.any(Boolean),
+        openWorldHint: expect.any(Boolean),
+        title: expect.any(String),
+      });
+    }
+  });
+
+  it('marks only send_command as changing state and reaching the network', async () => {
+    const { tools } = await client.listTools();
+    for (const tool of tools) {
+      const { title: _title, ...hints } = tool.annotations ?? {};
+      expect(hints, tool.name).toEqual(
+        tool.name === 'send_command'
+          ? { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }
+          : { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      );
+    }
+  });
+
   it('list_devices returns all devices including the disabled flag', async () => {
     const devices = await call('list_devices');
     expect(devices.map((d: any) => d.friendly_name)).toEqual(['bathroom_sensor', 'coffee_plug', 'living_room_light']);

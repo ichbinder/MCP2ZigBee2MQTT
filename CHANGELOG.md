@@ -6,6 +6,10 @@ Changes that are not released yet go under `Unreleased`. The [release workflow](
 
 ## [Unreleased]
 
+### Added
+
+- Every tool declares MCP tool annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so clients can run the read-only tools without asking (#26).
+
 ## [2.0.0] - 2026-12-13
 
 The first release with a ready-made Docker image and an npm package. It also brings the current MCP transport (Streamable HTTP), many fixes from the community, a test suite and much shorter documentation.
