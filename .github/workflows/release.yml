@@ -3,12 +3,15 @@ name: Release
 # Creates a release with one click: Actions > Release > Run workflow, or
 #   gh workflow run release.yml -f bump=minor
 #
-# 1. Bumps the version in package.json, turns the "Unreleased" section of CHANGELOG.md into the
-#    notes of the new version, runs the tests, then commits and tags the release on main.
+# 1. Bumps the version in package.json and server.json, turns the "Unreleased" section of
+#    CHANGELOG.md into the notes of the new version, runs the tests, then commits and tags the
+#    release on main.
 # 2. Publishes the Docker image ghcr.io/ichbinder/mcp2zigbee2mqtt (linux/amd64 + linux/arm64)
 #    with the tags X.Y.Z, X.Y, X and latest.
 # 3. Publishes the npm package mcp2zigbee2mqtt, if the repository variable NPM_PUBLISH is "true".
 # 4. Creates the GitHub release with the notes from CHANGELOG.md.
+# 5. Updates the entry io.github.ichbinder/mcp2zigbee2mqtt in the official MCP Registry
+#    (registry.modelcontextprotocol.io) from server.json, once the npm package and the image are out.
 #
 # Everything runs in this one workflow because a tag pushed with the workflow token does not start
 # other workflows. If a publishing job fails after the tag was pushed, use "Re-run failed jobs".
@@ -59,7 +62,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Bump version and update CHANGELOG.md
+      - name: Bump version, update CHANGELOG.md and server.json
         id: bump
         env:
           BUMP: ${{ inputs.bump }}
@@ -71,6 +74,7 @@ jobs:
             exit 1
           fi
           node scripts/changelog.mjs release "$version" "$(date -u +%F)"
+          node scripts/server-json.mjs "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Build and test
@@ -203,3 +207,55 @@ jobs:
         run: |
           node scripts/changelog.mjs notes "$VERSION" > release-notes.md
           gh release create "v$VERSION" --verify-tag --title "v$VERSION" --notes-file release-notes.md
+
+  mcp-registry:
+    name: MCP Registry
+    needs: [prepare, docker, npm]
+    # The registry checks that the npm package (mcpName) and the image (label) belong to this server,
+    # so both must be published first
+    if: ${{ !cancelled() && needs.docker.result == 'success' && needs.npm.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # GitHub OIDC login for the io.github.ichbinder namespace; no secret needed
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.21
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ needs.prepare.outputs.version }}
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Download and verify mcp-publisher
+        run: |
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/$MCP_PUBLISHER_VERSION"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$MCP_PUBLISHER_VERSION" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm "$archive" "$archive.sigstore.json"
+
+      # npm makes a new version available only after its automatic check, which can take a few minutes
+      - name: Wait for the npm package
+        run: |
+          for delay in 0 15 30 60 120 180 240 300; do
+            sleep "$delay"
+            if [ "$(npm view --prefer-online "mcp2zigbee2mqtt@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then
+              exit 0
+            fi
+          done
+          echo "::error::npm does not serve mcp2zigbee2mqtt@$VERSION yet. Re-run this job later."
+          exit 1
+
+      - name: Publish to the MCP Registry
+        run: |
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

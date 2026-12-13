@@ -171,7 +171,7 @@ npm test    # baut das Projekt und führt alle Tests mit Vitest aus
 
 Die Tests brauchen keine externen Dienste: Ein MQTT-Broker im selben Prozess ([Aedes](https://github.com/moscajs/aedes)) übernimmt die Rolle von Zigbee2MQTT. GitHub Actions führt sie auf Node.js 22, 24 und 26 aus und testet außerdem das npm-Paket und das Docker-Image (amd64 und arm64). In einem Checkout baut `docker compose up -d --build` das Image aus dem Quellcode.
 
-**Release erstellen:** jede Änderung in [CHANGELOG.md](CHANGELOG.md) unter `Unreleased` beschreiben. Für das Release unter *Actions → Release → Run workflow* `patch` (Fehlerbehebungen), `minor` (neue Funktionen) oder `major` (Breaking Changes) wählen oder `gh workflow run release.yml -f bump=minor` ausführen. Der [Release-Workflow](.github/workflows/release.yml) zählt die Version hoch, datiert den Changelog-Abschnitt, setzt den Tag und veröffentlicht das Docker-Image, das npm-Paket und das GitHub-Release. Mit *dry run* bereitet er das Release nur vor und testet es.
+**Release erstellen:** jede Änderung in [CHANGELOG.md](CHANGELOG.md) unter `Unreleased` beschreiben. Für das Release unter *Actions → Release → Run workflow* `patch` (Fehlerbehebungen), `minor` (neue Funktionen) oder `major` (Breaking Changes) wählen oder `gh workflow run release.yml -f bump=minor` ausführen. Der [Release-Workflow](.github/workflows/release.yml) zählt die Version hoch, datiert den Changelog-Abschnitt, setzt den Tag und veröffentlicht das Docker-Image, das npm-Paket, das GitHub-Release und den Eintrag in der offiziellen [MCP Registry](https://registry.modelcontextprotocol.io). Mit *dry run* bereitet er das Release nur vor und testet es.
 
 ```
 src/

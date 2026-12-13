@@ -6,6 +6,10 @@ Changes that are not released yet go under `Unreleased`. The [release workflow](
 
 ## [Unreleased]
 
+### Added
+
+- The server is listed in the official [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.ichbinder/mcp2zigbee2mqtt`, with the npm package and the Docker image. Every release updates the entry.
+
 ## [2.0.0] - 2026-12-13
 
 The first release with a ready-made Docker image and an npm package. It also brings the current MCP transport (Streamable HTTP), many fixes from the community, a test suite and much shorter documentation.
