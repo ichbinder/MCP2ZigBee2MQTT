@@ -147,6 +147,8 @@ Alle Einstellungen sind Umgebungsvariablen (siehe [`.env.example`](.env.example)
 | `get_device_documentation` | Link zur Geräteseite auf zigbee2mqtt.io |
 | `get_recent_devices` | Geräte, die in den letzten N Tagen hinzugekommen sind (Standard: 7) |
 
+Jedes Tool gibt [MCP-Tool-Annotationen](https://modelcontextprotocol.io/specification/server/tools) an. Alle Tools außer `send_command` lesen nur, daher können Clients sie ohne Rückfrage ausführen. Sie lesen die Datenbank des Servers; `get_device_documentation` ruft zusätzlich die Geräteseite von zigbee2mqtt.io ab.
+
 Geräte sprichst du über ihren Friendly Name oder ihre IEEE-Adresse an. Mögliche Fragen:
 
 - „Welche Lampen gibt es im Wohnzimmer?“

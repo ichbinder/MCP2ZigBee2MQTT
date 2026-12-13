@@ -77,6 +77,33 @@ describe('ZigbeeMcpServer tools', () => {
     }
   });
 
+  it('declares all four annotation hints on every tool', async () => {
+    const { tools } = await client.listTools();
+    for (const tool of tools) {
+      expect(tool.annotations, tool.name).toMatchObject({
+        readOnlyHint: expect.any(Boolean),
+        destructiveHint: expect.any(Boolean),
+        idempotentHint: expect.any(Boolean),
+        openWorldHint: expect.any(Boolean),
+        title: expect.any(String),
+      });
+    }
+  });
+
+  it('marks only send_command as changing state, and only it and the documentation lookup as reaching out', async () => {
+    const expected: Record<string, object> = {
+      send_command: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      // fetches the device page from zigbee2mqtt.io
+      get_device_documentation: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    };
+    const databaseRead = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+    const { tools } = await client.listTools();
+    for (const tool of tools) {
+      const { title: _title, ...hints } = tool.annotations ?? {};
+      expect(hints, tool.name).toEqual(expected[tool.name] ?? databaseRead);
+    }
+  });
+
   it('list_devices returns all devices including the disabled flag', async () => {
     const devices = await call('list_devices');
     expect(devices.map((d: any) => d.friendly_name)).toEqual(['bathroom_sensor', 'coffee_plug', 'living_room_light']);

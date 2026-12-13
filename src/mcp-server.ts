@@ -5,6 +5,7 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
   Tool,
+  ToolAnnotations,
 } from '@modelcontextprotocol/sdk/types.js';
 import { ZigbeeDatabase } from './database.js';
 import { MqttListener } from './mqtt-listener.js';
@@ -12,6 +13,31 @@ import { DeviceInfo, DeviceFieldInfo, IntegrationInfo } from './types.js';
 
 // package.json sits one level above both src/ and dist/
 const { version } = createRequire(import.meta.url)('../package.json') as { version: string };
+
+/** Tools that only read the local database: no side effects, no network traffic. */
+export const READ_ONLY_DB: ToolAnnotations = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+
+/** Read-only tools that fetch from the internet (zigbee2mqtt.io) instead of only the database. */
+export const READ_ONLY_WEB: ToolAnnotations = {
+  ...READ_ONLY_DB,
+  openWorldHint: true,
+};
+
+/**
+ * Tools that change a device's state over the network. Not destructive (the change can be
+ * undone) and not idempotent (TOGGLE or brightness_step act again on every call).
+ */
+export const CONTROL_DEVICE: ToolAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: true,
+};
 
 export class ZigbeeMcpServer {
   private server: Server;
@@ -100,6 +126,7 @@ export class ZigbeeMcpServer {
     return [
       {
         name: 'list_devices',
+        annotations: { title: 'List devices', ...READ_ONLY_DB },
         description: 'List all ZigBee devices with basic information',
         inputSchema: {
           type: 'object',
@@ -108,6 +135,7 @@ export class ZigbeeMcpServer {
       },
       {
         name: 'list_groups',
+        annotations: { title: 'List groups', ...READ_ONLY_DB },
         description: 'List all Zigbee2MQTT groups with their members and scenes',
         inputSchema: {
           type: 'object',
@@ -116,6 +144,7 @@ export class ZigbeeMcpServer {
       },
       {
         name: 'get_device_info',
+        annotations: { title: 'Get device info', ...READ_ONLY_DB },
         description: 'Get detailed information about a specific device, including all fields, capabilities, and current state',
         inputSchema: {
           type: 'object',
@@ -130,6 +159,7 @@ export class ZigbeeMcpServer {
       },
       {
         name: 'find_devices',
+        annotations: { title: 'Find devices', ...READ_ONLY_DB },
         description: 'Search for devices by name, model, or description',
         inputSchema: {
           type: 'object',
@@ -144,6 +174,7 @@ export class ZigbeeMcpServer {
       },
       {
         name: 'get_device_state',
+        annotations: { title: 'Get device state', ...READ_ONLY_DB },
         description: 'Get the current state of a device',
         inputSchema: {
           type: 'object',
@@ -158,6 +189,7 @@ export class ZigbeeMcpServer {
       },
       {
         name: 'send_command',
+        annotations: { title: 'Send command', ...CONTROL_DEVICE },
         description: 'Send a command to control a device (e.g., turn on/off, set brightness)',
         inputSchema: {
           type: 'object',
@@ -176,6 +208,7 @@ export class ZigbeeMcpServer {
       },
       {
         name: 'find_by_capability',
+        annotations: { title: 'Find devices by capability', ...READ_ONLY_DB },
         description: 'Find all devices with a specific capability (e.g., lights, temperature sensors)',
         inputSchema: {
           type: 'object',
@@ -190,6 +223,7 @@ export class ZigbeeMcpServer {
       },
       {
         name: 'get_integration_info',
+        annotations: { title: 'Get integration info', ...READ_ONLY_DB },
         description: 'Get information for integrating a device with other systems like n8n (MQTT topics, commands, examples)',
         inputSchema: {
           type: 'object',
@@ -204,6 +238,7 @@ export class ZigbeeMcpServer {
       },
       {
         name: 'get_stats',
+        annotations: { title: 'Get network statistics', ...READ_ONLY_DB },
         description: 'Get statistics about the ZigBee network (number of devices, fields, capabilities)',
         inputSchema: {
           type: 'object',
@@ -212,6 +247,7 @@ export class ZigbeeMcpServer {
       },
       {
         name: 'get_device_documentation',
+        annotations: { title: 'Get device documentation', ...READ_ONLY_WEB },
         description: 'Get link to official Zigbee2MQTT documentation for a specific device model. Useful for detailed device specifications, supported features, and troubleshooting.',
         inputSchema: {
           type: 'object',
@@ -226,6 +262,7 @@ export class ZigbeeMcpServer {
       },
       {
         name: 'get_recent_devices',
+        annotations: { title: 'Get recently added devices', ...READ_ONLY_DB },
         description: 'List devices that were added to the ZigBee network within the last N days. Useful for finding newly paired devices.',
         inputSchema: {
           type: 'object',
