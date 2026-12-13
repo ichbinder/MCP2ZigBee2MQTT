@@ -1,30 +1,31 @@
 #!/bin/bash
 
-# MCP Wrapper Script
-# Startet den Container automatisch falls er nicht läuft
-# und führt dann den MCP Server aus
+# Starts the zigbee2mqtt-mcp container if it isn't running, then opens an MCP stdio session in it.
+# Use this script as the "command" in your MCP client configuration (see DEPLOYMENT.md).
 
-PROJECT_DIR="/Users/jschattka/git_private/zigbeeMCP"
+set -euo pipefail
+
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONTAINER_NAME="zigbee2mqtt-mcp"
 
-# Prüfe ob Container läuft
-if ! docker ps --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
-    echo "Container ${CONTAINER_NAME} nicht gefunden. Starte Container..." >&2
-    cd "$PROJECT_DIR"
-    docker compose up -d
+is_running() {
+    docker ps --format '{{.Names}}' | grep -qx "$CONTAINER_NAME"
+}
 
-    # Warte kurz bis Container bereit ist
-    echo "Warte auf Container-Start..." >&2
-    sleep 3
+if ! is_running; then
+    echo "Container ${CONTAINER_NAME} is not running, starting it..." >&2
+    # stdout is reserved for MCP messages, so send all compose output to stderr
+    (cd "$PROJECT_DIR" && docker compose up -d) >&2
 
-    # Prüfe nochmal
-    if ! docker ps --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
-        echo "FEHLER: Container konnte nicht gestartet werden!" >&2
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        is_running && break
+        sleep 1
+    done
+
+    if ! is_running; then
+        echo "ERROR: could not start container ${CONTAINER_NAME}" >&2
         exit 1
     fi
-
-    echo "Container erfolgreich gestartet." >&2
 fi
 
-# Führe MCP Server im Container aus
 exec docker exec -i "$CONTAINER_NAME" node dist/index.js
