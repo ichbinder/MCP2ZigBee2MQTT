@@ -18,6 +18,9 @@ COPY src ./src
 # Build TypeScript
 RUN npm run build
 
+# Drop build/test tooling (TypeScript, Vitest, ...) from the final image
+RUN npm prune --omit=dev
+
 # Create data directory
 RUN mkdir -p /data
 

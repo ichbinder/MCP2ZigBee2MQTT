@@ -1,0 +1,158 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { join } from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
+import { startBroker, type TestBroker } from './helpers/broker.js';
+import { coordinator, lightDevice, makeTempDir, plugDevice } from './helpers/fixtures.js';
+import { freePort, startServer, waitForOutput, type ServerProcess } from './helpers/server-process.js';
+
+const API_KEY = 'e2e-test-key-0123456789';
+
+/** SSE transport options that send the given Authorization header on GET /sse and POST /messages. */
+function authOptions(authorization: string) {
+  return {
+    eventSourceInit: {
+      fetch: (url: string | URL, init?: RequestInit) =>
+        fetch(url, { ...init, headers: { ...(init?.headers as Record<string, string>), Authorization: authorization } }),
+    },
+    requestInit: { headers: { Authorization: authorization } },
+  };
+}
+
+describe('HTTP/SSE mode (end-to-end)', () => {
+  describe('startup', () => {
+    it('refuses to start without API_KEY', async () => {
+      const tmp = makeTempDir();
+      try {
+        const server = startServer({
+          TRANSPORT_MODE: 'http',
+          HTTP_PORT: String(await freePort()),
+          DB_PATH: join(tmp.dir, 'db.sqlite'),
+          MQTT_BROKER_URL: 'mqtt://127.0.0.1:1',
+        });
+        expect(await server.exited).toBe(1);
+        expect(server.output()).toContain('API_KEY must be set when TRANSPORT_MODE=http');
+      } finally {
+        tmp.cleanup();
+      }
+    });
+  });
+
+  describe('with a running server', () => {
+    let broker: TestBroker;
+    let server: ServerProcess;
+    let baseUrl: string;
+    let tmp: ReturnType<typeof makeTempDir>;
+    const clients: Client[] = [];
+
+    async function connectClient(name: string, authorization = `Bearer ${API_KEY}`): Promise<Client> {
+      const client = new Client({ name, version: '1.0.0' });
+      await client.connect(new SSEClientTransport(new URL(`${baseUrl}/sse`), authOptions(authorization)));
+      clients.push(client);
+      return client;
+    }
+
+    beforeAll(async () => {
+      tmp = makeTempDir();
+      broker = await startBroker();
+      await broker.publishRetained('zigbee2mqtt/bridge/devices', [coordinator, lightDevice(), plugDevice()]);
+
+      const port = await freePort();
+      baseUrl = `http://127.0.0.1:${port}`;
+      server = startServer({
+        TRANSPORT_MODE: 'http',
+        HTTP_PORT: String(port),
+        API_KEY,
+        DB_PATH: join(tmp.dir, 'db.sqlite'),
+        MQTT_BROKER_URL: broker.url,
+      });
+      await waitForOutput(server, 'HTTP Server listening');
+    });
+
+    afterAll(async () => {
+      await Promise.allSettled(clients.map(c => c.close()));
+      await server?.stop();
+      await broker?.close();
+      tmp?.cleanup();
+    });
+
+    it('serves /health without authentication', async () => {
+      const res = await fetch(`${baseUrl}/health`);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ status: 'ok', mqtt_connected: true, deviceCount: 2 });
+    });
+
+    it('rejects SSE connections without or with a wrong API key', async () => {
+      expect((await fetch(`${baseUrl}/sse`)).status).toBe(401);
+      expect((await fetch(`${baseUrl}/sse`, { headers: { Authorization: 'Bearer wrong' } })).status).toBe(401);
+      expect((await fetch(`${baseUrl}/sse`, { headers: { Authorization: `Bearer ${API_KEY}x` } })).status).toBe(401);
+    });
+
+    it('rejects POST /messages without the API key', async () => {
+      const res = await fetch(`${baseUrl}/messages?sessionId=whatever`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+      });
+      expect(res.status).toBe(401);
+    });
+
+    it('returns 400 for an unknown session', async () => {
+      const res = await fetch(`${baseUrl}/messages?sessionId=unknown`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${API_KEY}` },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+      });
+      expect(res.status).toBe(400);
+    });
+
+    it('completes the MCP handshake and calls tools', async () => {
+      const client = await connectClient('single');
+      const { tools } = await client.listTools();
+      expect(tools.length).toBe(11);
+
+      const result = await client.callTool({ name: 'list_devices', arguments: {} });
+      const devices = JSON.parse((result.content as Array<{ text: string }>)[0].text);
+      expect(devices.map((d: any) => d.friendly_name)).toEqual(['coffee_plug', 'living_room_light']);
+    });
+
+    it('accepts a lowercase "bearer" prefix and the bare key', async () => {
+      await expect(connectClient('lowercase', `bearer ${API_KEY}`)).resolves.toBeDefined();
+      await expect(connectClient('bare', API_KEY)).resolves.toBeDefined();
+    });
+
+    it('serves several concurrent clients without crashing (regression)', async () => {
+      const [a, b, c] = await Promise.all([connectClient('a'), connectClient('b'), connectClient('c')]);
+      const results = await Promise.all([a, b, c].map(cl => cl.callTool({ name: 'get_stats', arguments: {} })));
+      for (const r of results) {
+        expect(JSON.parse((r.content as Array<{ text: string }>)[0].text).deviceCount).toBe(2);
+      }
+
+      // First client keeps working after the others connected
+      await expect(a.listTools()).resolves.toBeDefined();
+      expect(server.child.exitCode).toBeNull();
+    });
+
+    it('allows reconnecting after a client disconnects', async () => {
+      const first = await connectClient('reconnect-1');
+      await first.close();
+
+      const second = await connectClient('reconnect-2');
+      await expect(second.callTool({ name: 'get_stats', arguments: {} })).resolves.toBeDefined();
+    });
+
+    it('sends device commands to MQTT', async () => {
+      const client = await connectClient('commander');
+      await client.callTool({ name: 'send_command', arguments: { device: 'coffee_plug', command: { state: 'ON' } } });
+
+      await vi.waitFor(() =>
+        expect(broker.received).toContainEqual({ topic: 'zigbee2mqtt/coffee_plug/set', payload: '{"state":"ON"}' })
+      );
+    });
+
+    it('is still running after all of the above', () => {
+      expect(server.child.exitCode).toBeNull();
+      expect(server.output()).not.toContain('Already connected to a transport');
+    });
+  });
+});

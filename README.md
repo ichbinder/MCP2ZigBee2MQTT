@@ -1,5 +1,7 @@
 # ZigBee2MQTT MCP Server
 
+[![CI](https://github.com/ichbinder/MCP2ZigBee2MQTT/actions/workflows/ci.yml/badge.svg)](https://github.com/ichbinder/MCP2ZigBee2MQTT/actions/workflows/ci.yml)
+
 A Model Context Protocol (MCP) server for ZigBee2MQTT that provides intelligent device discovery and control for AI assistants.
 
 > 🌐 **Remote-Capable!** This MCP server can run on a **remote server** (e.g., where your MQTT broker runs) and you can access it from your Mac via HTTP. See **[REMOTE-SETUP.md](REMOTE-SETUP.md)** for details!
@@ -464,7 +466,23 @@ src/
 ├── mqtt-listener.ts      # MQTT client & message handler
 ├── schema-discovery.ts   # Schema discovery engine
 └── mcp-server.ts         # MCP server & tools
+
+test/
+├── helpers/              # In-process MQTT broker, device fixtures, server process helpers
+├── *.test.ts             # Unit/integration tests (database, discovery, MQTT, MCP tools)
+└── e2e-*.test.ts         # End-to-end tests that start the built server (HTTP/SSE and stdio)
 ```
+
+### Tests
+
+Tests use [Vitest](https://vitest.dev/) and require **Node.js 22.12 or newer**. They need no external services: an in-process MQTT broker ([Aedes](https://github.com/moscajs/aedes)) bound to `127.0.0.1` stands in for Zigbee2MQTT.
+
+```bash
+npm test            # builds the project, then runs all tests once
+npm run test:watch  # re-runs tests on file changes (run `npm run build` first for the e2e tests)
+```
+
+GitHub Actions runs the build, all tests and a Docker image build (with smoke tests) on every pull request and on every push to `main`.
 
 ## License
 
