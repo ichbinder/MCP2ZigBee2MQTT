@@ -22,21 +22,19 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.0.4",
-    "better-sqlite3": "^11.5.0",
-    "cors": "^2.8.5",
-    "eventsource": "^2.0.2",
-    "express": "^4.21.1",
-    "mqtt": "^5.10.1",
-    "node-fetch": "^3.3.2"
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "better-sqlite3": "^13.2.0",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "mqtt": "^5.17.0"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^7.6.12",
-    "@types/cors": "^2.8.17",
-    "@types/express": "^5.0.0",
-    "@types/node": "^22.8.6",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.8",
     "aedes": "^1.2.0",
-    "typescript": "^5.6.3",
+    "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
 }

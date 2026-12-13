@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
@@ -23,8 +24,9 @@ describe('HTTP/SSE mode (end-to-end)', () => {
   describe('startup', () => {
     it('refuses to start without API_KEY', async () => {
       const tmp = makeTempDir();
+      let server: ServerProcess | undefined;
       try {
-        const server = startServer({
+        server = startServer({
           TRANSPORT_MODE: 'http',
           HTTP_PORT: String(await freePort()),
           DB_PATH: join(tmp.dir, 'db.sqlite'),
@@ -33,6 +35,34 @@ describe('HTTP/SSE mode (end-to-end)', () => {
         expect(await server.exited).toBe(1);
         expect(server.output()).toContain('API_KEY must be set when TRANSPORT_MODE=http');
       } finally {
+        await server?.stop();
+        tmp.cleanup();
+      }
+    });
+
+    it('exits with an error when the HTTP port is already in use', async () => {
+      const tmp = makeTempDir();
+      const broker = await startBroker();
+      const port = await freePort();
+      // Occupy the port the same way Express binds it (all interfaces)
+      const blocker = createServer();
+      await new Promise<void>(resolve => blocker.listen(port, resolve));
+      let server: ServerProcess | undefined;
+      try {
+        server = startServer({
+          TRANSPORT_MODE: 'http',
+          HTTP_PORT: String(port),
+          API_KEY,
+          DB_PATH: join(tmp.dir, 'db.sqlite'),
+          MQTT_BROKER_URL: broker.url,
+        });
+        expect(await server.exited).toBe(1);
+        expect(server.output()).toContain('EADDRINUSE');
+        expect(server.output()).not.toContain('HTTP Server listening');
+      } finally {
+        await server?.stop();
+        await new Promise<void>(resolve => blocker.close(() => resolve()));
+        await broker.close();
         tmp.cleanup();
       }
     });

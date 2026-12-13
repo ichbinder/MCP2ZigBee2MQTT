@@ -122,8 +122,13 @@ async function startHttpMode(db: ZigbeeDatabase, mqtt: MqttListener) {
     }
   });
 
-  await new Promise<void>((resolve) => {
-    app.listen(httpPort, () => {
+  await new Promise<void>((resolve, reject) => {
+    // Express 5 also calls this callback with an error, e.g. when the port is already in use
+    app.listen(httpPort, (error?: Error) => {
+      if (error) {
+        reject(error);
+        return;
+      }
       logger.startup(`✓ HTTP Server listening on port ${httpPort}`);
       logger.info(`  - Health: http://localhost:${httpPort}/health`);
       logger.info(`  - MCP SSE: http://localhost:${httpPort}/sse`);
