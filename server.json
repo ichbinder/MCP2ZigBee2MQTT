@@ -1,0 +1,113 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.ichbinder/mcp2zigbee2mqtt",
+  "title": "Zigbee2MQTT",
+  "description": "Find and control Zigbee devices through Zigbee2MQTT: discovery, state and commands via MQTT",
+  "repository": {
+    "url": "https://github.com/ichbinder/MCP2ZigBee2MQTT",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/ichbinder/MCP2ZigBee2MQTT#readme",
+  "version": "2.0.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "mcp2zigbee2mqtt",
+      "version": "2.0.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "MQTT_BROKER_URL",
+          "description": "URL of the MQTT broker that Zigbee2MQTT uses (mqtt://, mqtts://, ws:// or wss://)",
+          "placeholder": "mqtt://192.168.1.10:1883",
+          "isRequired": true
+        },
+        {
+          "name": "DB_PATH",
+          "description": "Absolute path of the SQLite cache file; the working directory of MCP clients is often not writable",
+          "placeholder": "/Users/you/.zigbee2mqtt-mcp.db",
+          "format": "filepath",
+          "isRequired": true
+        },
+        {
+          "name": "MQTT_USERNAME",
+          "description": "Broker username, if the broker requires one"
+        },
+        {
+          "name": "MQTT_PASSWORD",
+          "description": "Broker password, if the broker requires one",
+          "isSecret": true
+        },
+        {
+          "name": "MQTT_BASE_TOPIC",
+          "description": "Base topic of Zigbee2MQTT",
+          "default": "zigbee2mqtt"
+        },
+        {
+          "name": "LOG_LEVEL",
+          "description": "Log level; logs go to stderr",
+          "default": "error",
+          "choices": [
+            "debug",
+            "info",
+            "warn",
+            "error",
+            "silent"
+          ]
+        }
+      ]
+    },
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/ichbinder/mcp2zigbee2mqtt:2.0.0",
+      "runtimeHint": "docker",
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--volume",
+          "value": "zigbee2mqtt-mcp-data:/data",
+          "description": "Keeps the device cache between sessions"
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "MQTT_BROKER_URL",
+          "description": "URL of the MQTT broker that Zigbee2MQTT uses; inside the container, localhost is the container itself",
+          "placeholder": "mqtt://192.168.1.10:1883",
+          "isRequired": true
+        },
+        {
+          "name": "MQTT_USERNAME",
+          "description": "Broker username, if the broker requires one"
+        },
+        {
+          "name": "MQTT_PASSWORD",
+          "description": "Broker password, if the broker requires one",
+          "isSecret": true
+        },
+        {
+          "name": "MQTT_BASE_TOPIC",
+          "description": "Base topic of Zigbee2MQTT",
+          "default": "zigbee2mqtt"
+        },
+        {
+          "name": "LOG_LEVEL",
+          "description": "Log level; logs go to stderr",
+          "default": "error",
+          "choices": [
+            "debug",
+            "info",
+            "warn",
+            "error",
+            "silent"
+          ]
+        }
+      ]
+    }
+  ]
+}

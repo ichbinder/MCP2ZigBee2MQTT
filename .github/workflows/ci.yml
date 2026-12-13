@@ -105,3 +105,24 @@ jobs:
           echo "$output"
           test "$code" -eq 1
           echo "$output" | grep -q "API_KEY must be set"
+
+      - name: "Smoke test: image carries the MCP Registry name"
+        run: |
+          label=$(docker inspect --format '{{ index .Config.Labels "io.modelcontextprotocol.server.name" }}' mcp2zigbee2mqtt:ci)
+          expected=$(node -p 'require("./package.json").mcpName')
+          echo "label: $label"
+          test "$label" = "$expected"
+
+  server-json:
+    name: MCP Registry metadata
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # The same check as "mcp-publisher validate": schema and registry rules, without publishing
+      - name: Validate server.json with the MCP Registry
+        run: |
+          result=$(curl -fsS -X POST -H 'Content-Type: application/json' --data @server.json \
+            https://registry.modelcontextprotocol.io/v0/validate)
+          echo "$result" | jq .
+          echo "$result" | jq -e '.valid' > /dev/null

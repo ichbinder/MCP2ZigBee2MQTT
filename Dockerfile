@@ -22,7 +22,8 @@ FROM node:26-alpine
 LABEL org.opencontainers.image.title="mcp2zigbee2mqtt" \
       org.opencontainers.image.description="MCP server for Zigbee2MQTT: device discovery and control for AI assistants" \
       org.opencontainers.image.source="https://github.com/ichbinder/MCP2ZigBee2MQTT" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="MIT" \
+      io.modelcontextprotocol.server.name="io.github.ichbinder/mcp2zigbee2mqtt"
 
 WORKDIR /app
 
