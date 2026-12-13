@@ -1,15 +1,15 @@
 FROM node:26-alpine
 
-# No compiler toolchain needed: better-sqlite3 ships prebuilt binaries for Alpine (linuxmusl)
-
 WORKDIR /app
 
 # Copy package files
 COPY package*.json ./
 COPY tsconfig.json ./
 
-# Install dependencies
-RUN npm ci
+# Install dependencies. --ignore-scripts: no install scripts are needed, and it stops npm from
+# compiling better-sqlite3 from source - it ships prebuilt binaries for Alpine (linuxmusl) that
+# are loaded at runtime, so no compiler toolchain is required in the image.
+RUN npm ci --ignore-scripts
 
 # Copy source code
 COPY src ./src
