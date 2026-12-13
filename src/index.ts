@@ -4,6 +4,7 @@ import { ZigbeeMcpServer } from './mcp-server.js';
 import { createHttpServer } from './http-server.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { logger } from './logger.js';
+import { stdinEndsSession } from './stdio-lifecycle.js';
 
 // Load environment variables
 const config: MqttConfig = {
@@ -18,12 +19,26 @@ const transportMode = process.env.TRANSPORT_MODE || 'stdio'; // 'stdio' or 'http
 const httpPort = parseInt(process.env.HTTP_PORT || '3235');
 const apiKey = process.env.API_KEY || undefined;
 
-async function startStdioMode(db: ZigbeeDatabase, mqtt: MqttListener) {
+async function startStdioMode(db: ZigbeeDatabase, mqtt: MqttListener, shutdown: () => Promise<void>) {
   logger.debug('Starting in STDIO mode...');
   const mcpServer = new ZigbeeMcpServer(db, mqtt, config.baseTopic);
   const transport = new StdioServerTransport();
   await mcpServer.connect(transport);
   logger.info('MCP Server ready');
+
+  // The client ends a stdio session by closing our stdin and expects us to exit (MCP lifecycle,
+  // "Shutdown"). Clients can't always send a signal instead: with `docker exec -i`, the process in the
+  // container would otherwise outlive the session, together with its MQTT connection.
+  // Requests that arrived before the end of stdin are already being handled at this point; shutdown()
+  // lets in-flight MQTT publishes finish and flushes stdout before exiting.
+  if (stdinEndsSession()) {
+    process.stdin.once('end', () => {
+      logger.info('Client closed stdin');
+      void shutdown();
+    });
+  } else {
+    logger.debug('stdin is not connected to a client; collecting device data only');
+  }
 }
 
 async function startHttpMode(db: ZigbeeDatabase, mqtt: MqttListener) {
@@ -62,6 +77,19 @@ async function main() {
   // Initialize MQTT listener
   const mqtt = new MqttListener(config, db);
 
+  let shuttingDown = false;
+  const shutdown = async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    logger.info('Shutting down...');
+    // Don't let a hanging MQTT connection keep the process alive
+    setTimeout(() => process.exit(0), 5_000).unref();
+    await mqtt.disconnect();
+    db.close();
+    // Exit once everything written to stdout so far (e.g. the last responses) has been handed over
+    process.stdout.write('', () => process.exit(0));
+  };
+
   try {
     // Connect to MQTT broker
     await mqtt.connect();
@@ -78,23 +106,11 @@ async function main() {
     if (transportMode === 'http') {
       await startHttpMode(db, mqtt);
     } else {
-      await startStdioMode(db, mqtt);
+      await startStdioMode(db, mqtt, shutdown);
     }
 
-    // Keep the process running
-    process.on('SIGINT', async () => {
-      logger.info('Shutting down...');
-      await mqtt.disconnect();
-      db.close();
-      process.exit(0);
-    });
-
-    process.on('SIGTERM', async () => {
-      logger.info('Shutting down...');
-      await mqtt.disconnect();
-      db.close();
-      process.exit(0);
-    });
+    process.on('SIGINT', shutdown);
+    process.on('SIGTERM', shutdown);
   } catch (error) {
     logger.error('Fatal error:', error);
     await mqtt.disconnect();
