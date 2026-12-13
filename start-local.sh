@@ -1,28 +1,34 @@
 #!/bin/bash
 
-# Lokales Start-Skript für Entwicklung
-# Erstelle .env Datei mit deinen Einstellungen vor dem Starten
+# Starts the server locally with Node.js (without Docker), using the settings from .env.
+# Note: .env.example sets DB_PATH=/data/zigbee2mqtt.db for Docker; use a local path such as
+# ./zigbee2mqtt.db here.
+
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
 
 if [ ! -f .env ]; then
-    echo "❌ .env Datei nicht gefunden!"
-    echo "Erstelle eine .env Datei basierend auf .env.example"
+    echo "❌ .env not found. Create it from .env.example first." >&2
     exit 1
 fi
 
-# Load .env
-export $(cat .env | grep -v '^#' | xargs)
+# Export every variable defined in .env
+set -a
+. ./.env
+set +a
 
-echo "=== ZigBee2MQTT MCP Server (Lokal) ==="
-echo "MQTT Broker: $MQTT_BROKER_URL"
-echo "Base Topic: $MQTT_BASE_TOPIC"
-echo "Database: $DB_PATH"
-echo ""
+# Status output goes to stderr: in stdio mode, stdout is reserved for MCP messages
+{
+    echo "=== ZigBee2MQTT MCP Server (local) ==="
+    echo "MQTT Broker: ${MQTT_BROKER_URL:-}"
+    echo "Base Topic: ${MQTT_BASE_TOPIC:-}"
+    echo "Database: ${DB_PATH:-}"
+    echo ""
+} >&2
 
-# Build if needed
-if [ ! -d "dist" ]; then
-    echo "Building TypeScript..."
-    npm run build
+if [ ! -d dist ]; then
+    echo "Building TypeScript..." >&2
+    npm run build >&2
 fi
 
-# Start server
-node dist/index.js
+exec node dist/index.js

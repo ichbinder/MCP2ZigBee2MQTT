@@ -100,7 +100,7 @@ claude mcp add --transport http zigbee2mqtt http://192.168.1.100:3235/mcp \
 }
 ```
 
-If you have a local checkout (`npm ci`), the included [`http-client.js`](http-client.js) can serve as the bridge instead; it connects to `/sse` and reads `MCP_SERVER_URL` and `MCP_API_KEY`. Plain HTTP is unencrypted, so for access from outside your home network use a VPN, an SSH tunnel or an HTTPS reverse proxy. More details: [HTTP-DEPLOYMENT.md](HTTP-DEPLOYMENT.md), [SERVER-DEPLOYMENT.md](SERVER-DEPLOYMENT.md) (SSH variant).
+If you have a local checkout (`npm ci`), the included [`http-client.js`](http-client.js) can serve as the bridge instead; it connects to `/sse` and reads `MCP_SERVER_URL` and `MCP_API_KEY`. Plain HTTP is unencrypted, so for access from outside your home network use a VPN, an SSH tunnel or an HTTPS reverse proxy. Details, an SSH-based alternative and reverse proxy examples: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Configuration
 

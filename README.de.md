@@ -100,7 +100,7 @@ claude mcp add --transport http zigbee2mqtt http://192.168.1.100:3235/mcp \
 }
 ```
 
-Wenn du das Repo lokal ausgecheckt hast (`npm ci`), kann stattdessen das mitgelieferte [`http-client.js`](http-client.js) die Brücke sein; es verbindet sich mit `/sse` und liest `MCP_SERVER_URL` und `MCP_API_KEY`. Einfaches HTTP ist unverschlüsselt. Für den Zugriff von außerhalb deines Heimnetzes nimm deshalb ein VPN, einen SSH-Tunnel oder einen HTTPS-Reverse-Proxy. Mehr dazu (auf Englisch): [HTTP-DEPLOYMENT.md](HTTP-DEPLOYMENT.md), [SERVER-DEPLOYMENT.md](SERVER-DEPLOYMENT.md) (Variante mit SSH).
+Wenn du das Repo lokal ausgecheckt hast (`npm ci`), kann stattdessen das mitgelieferte [`http-client.js`](http-client.js) die Brücke sein; es verbindet sich mit `/sse` und liest `MCP_SERVER_URL` und `MCP_API_KEY`. Einfaches HTTP ist unverschlüsselt. Für den Zugriff von außerhalb deines Heimnetzes nimm deshalb ein VPN, einen SSH-Tunnel oder einen HTTPS-Reverse-Proxy. Details, eine Variante über SSH und Beispiele für Reverse-Proxys (auf Englisch): [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Konfiguration
 
