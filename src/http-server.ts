@@ -190,13 +190,23 @@ export function createHttpServer(options: HttpServerOptions): HttpServer {
     await transport.handlePostMessage(req, res, req.body);
   });
 
-  // Errors thrown by async handlers end up here (Express 5 forwards rejected promises)
+  // Errors thrown by async handlers end up here (Express 5 forwards rejected promises), as do
+  // client errors such as invalid JSON bodies from express.json()
   app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    logger.error('Error handling HTTP request:', error);
-    if (!res.headersSent) {
-      res.status(500).json({ error: 'Internal server error' });
+    const err = error as { status?: unknown; type?: unknown; message?: unknown };
+    const status = typeof err.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
+
+    if (status >= 500) {
+      logger.error('Error handling HTTP request:', error);
     } else {
+      logger.debug('Rejected HTTP request:', err.message);
+    }
+    if (res.headersSent) {
       res.end();
+    } else if (err.type === 'entity.parse.failed') {
+      sendJsonRpcError(res, 400, -32700, 'Parse error: invalid JSON');
+    } else {
+      res.status(status).json({ error: status >= 500 ? 'Internal server error' : String(err.message ?? 'Bad Request') });
     }
   });
 

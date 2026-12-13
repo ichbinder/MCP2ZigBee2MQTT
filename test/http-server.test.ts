@@ -175,6 +175,21 @@ describe('createHttpServer (Streamable HTTP sessions)', () => {
     expect(http.sessionCount()).toBe(2);
   });
 
+  it('answers invalid JSON with a 400 parse error, not a server error', async () => {
+    await start();
+    const res = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        Authorization: `Bearer ${API_KEY}`,
+      },
+      body: '{"jsonrpc": "2.0", "id": 1, "method": ',
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ jsonrpc: '2.0', error: { code: -32700 } });
+  });
+
   it('closes all sessions on shutdown', async () => {
     await start();
     await connect();
