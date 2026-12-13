@@ -20,6 +20,10 @@ const transportMode = process.env.TRANSPORT_MODE || 'stdio'; // 'stdio' or 'http
 const httpPort = parseInt(process.env.HTTP_PORT || '3235');
 const apiKey = process.env.API_KEY || undefined;
 
+// Keep secrets out of every log line (URL credentials are redacted by the logger anyway)
+logger.addSecret(config.password);
+logger.addSecret(apiKey);
+
 async function startStdioMode(db: ZigbeeDatabase, mqtt: MqttListener, shutdown: () => Promise<void>) {
   logger.debug('Starting in STDIO mode...');
   const mcpServer = new ZigbeeMcpServer(db, mqtt, config.baseTopic);

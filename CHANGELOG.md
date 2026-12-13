@@ -6,6 +6,10 @@ Changes that are not released yet go under `Unreleased`. The [release workflow](
 
 ## [Unreleased]
 
+### Security
+
+- Broker credentials, the MQTT password and the API key are redacted from all log output, including MQTT error messages (#27).
+
 ## [2.0.0] - 2026-12-13
 
 The first release with a ready-made Docker image and an npm package. It also brings the current MCP transport (Streamable HTTP), many fixes from the community, a test suite and much shorter documentation.
