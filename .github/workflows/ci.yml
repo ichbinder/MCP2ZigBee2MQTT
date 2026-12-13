@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build & test (Node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Vitest needs Node >= 22.12. Node 24 follows once better-sqlite3 is updated.
+        node-version: [22]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build and test
+        run: npm test
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          load: true
+          tags: mcp2zigbee2mqtt:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: "Smoke test: database initializes in the image"
+        # No broker is reachable, so the server must open the SQLite database (loads the
+        # native better-sqlite3 binding) and then exit with a fatal MQTT connection error.
+        run: |
+          set +e
+          output=$(docker run --rm -e LOG_LEVEL=debug -e DB_PATH=/data/smoke.db \
+            -e MQTT_BROKER_URL=mqtt://127.0.0.1:1 mcp2zigbee2mqtt:ci 2>&1)
+          code=$?
+          set -e
+          echo "$output"
+          test "$code" -eq 1
+          echo "$output" | grep -q "Database initialized"
+          echo "$output" | grep -q "Fatal error"
+
+      - name: "Smoke test: HTTP mode requires API_KEY"
+        run: |
+          set +e
+          output=$(docker run --rm -e TRANSPORT_MODE=http mcp2zigbee2mqtt:ci 2>&1)
+          code=$?
+          set -e
+          echo "$output"
+          test "$code" -eq 1
+          echo "$output" | grep -q "API_KEY must be set"
