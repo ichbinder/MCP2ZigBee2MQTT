@@ -23,7 +23,7 @@ curl -fsSLO https://raw.githubusercontent.com/ichbinder/MCP2ZigBee2MQTT/main/doc
 curl -fsSL https://raw.githubusercontent.com/ichbinder/MCP2ZigBee2MQTT/main/.env.example -o .env
 ```
 
-The compose files use the `latest` tag. To pin a version, change the `image:` line to e.g. `:0.2` (gets bugfix releases) or `:0.2.0` (exactly this release).
+The compose files use the `latest` tag. To pin a version, change the `image:` line to e.g. `:2` (gets all 2.x updates, no breaking changes) or `:2.0.0` (exactly this release).
 
 ## Configuring MQTT inside Docker
 

@@ -2,17 +2,18 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.2.0] - 2026-12-13
+## [2.0.0] - 2026-12-13
 
 The first release with a ready-made Docker image and an npm package. It also brings the current MCP transport (Streamable HTTP), many fixes from the community, a test suite and much shorter documentation.
 
-### Upgrade notes
+### Breaking changes
 
 - **HTTP mode now requires `API_KEY`.** Without it the server refuses to start. Generate a key with `openssl rand -hex 32` and send it as `Authorization: Bearer <key>` (#15).
 - **Node.js 22.12 or newer** is required when running without Docker. The Docker image uses Node.js 26 (#17).
 - **`client.js` was removed.** Use [`mcp-remote`](https://github.com/punkpeye/mcp-remote) or the rewritten `http-client.js` (#18).
-- The setup guides were merged into [`DEPLOYMENT.md`](https://github.com/ichbinder/MCP2ZigBee2MQTT/blob/main/DEPLOYMENT.md). `REMOTE-SETUP.md`, `HTTP-DEPLOYMENT.md` and the other guides no longer exist (#21).
-- The database is migrated automatically. Devices that were removed from Zigbee2MQTT are now also removed from it (#13, #14).
+- **The setup guides were merged into [`DEPLOYMENT.md`](https://github.com/ichbinder/MCP2ZigBee2MQTT/blob/main/DEPLOYMENT.md).** `REMOTE-SETUP.md`, `HTTP-DEPLOYMENT.md` and the other guides no longer exist (#21).
+
+Existing databases are migrated automatically on the first start; nothing to do there.
 
 ### Added
 
@@ -31,6 +32,7 @@ The first release with a ready-made Docker image and an npm package. It also bri
 - SQLite runs in WAL mode, so `docker exec` sessions and the running container can use the database at the same time (#17, reported in #9).
 - Failed tool calls are returned with `isError: true`, so the assistant can see and react to the error (#18).
 - `last_seen` changes only when a device actually sends a message (#14).
+- Devices that were removed from Zigbee2MQTT are now also removed from the database (#13, #14).
 - `http-client.js` was rewritten on top of the official MCP SDK (#17).
 - The Docker image keeps its database in `/data` by default and no longer needs a compiler to build.
 - Much shorter README and a single deployment guide, with fixes for several wrong instructions, e.g. `mqtt://localhost` inside containers and `--allow-http` for `mcp-remote` (#20, #21).
@@ -56,8 +58,8 @@ The first release with a ready-made Docker image and an npm package. It also bri
 
 Thanks to @javiernaval, @stackdiver, @Zuz666, @hostrup, @paulomac1000, @bkww and @dodge1218 for pull requests, bug reports and ideas.
 
-## [0.1.0] - 2025-10-19
+## [1.0.0] - 2025-10-19
 
-First version: MCP server with device discovery via MQTT, a SQLite cache, stdio and HTTP+SSE transports, and a Docker setup.
+First version, without a tagged release: MCP server with device discovery via MQTT, a SQLite cache, stdio and HTTP+SSE transports, and a Docker setup.
 
-[0.2.0]: https://github.com/ichbinder/MCP2ZigBee2MQTT/releases/tag/v0.2.0
+[2.0.0]: https://github.com/ichbinder/MCP2ZigBee2MQTT/releases/tag/v2.0.0

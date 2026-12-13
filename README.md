@@ -171,7 +171,7 @@ npm test    # builds, then runs all tests with Vitest
 
 The tests need no external services: an in-process MQTT broker ([Aedes](https://github.com/moscajs/aedes)) stands in for Zigbee2MQTT. GitHub Actions runs them on Node.js 22, 24 and 26 and also tests the npm package and the Docker image (amd64 and arm64). In a checkout, `docker compose up -d --build` builds the image from source.
 
-**Releasing:** set the new `version` in `package.json`, add a section to [CHANGELOG.md](CHANGELOG.md), merge, then push a tag like `v0.2.0`. The [release workflow](.github/workflows/release.yml) publishes the Docker image, the npm package and the GitHub release.
+**Releasing:** set the new `version` in `package.json`, add a section to [CHANGELOG.md](CHANGELOG.md), merge, then push a tag like `v2.1.0`. The [release workflow](.github/workflows/release.yml) publishes the Docker image, the npm package and the GitHub release.
 
 ```
 src/

@@ -1,7 +1,7 @@
 name: Release
 
-# Pushing a tag like v0.2.0 publishes that version:
-# - Docker image ghcr.io/ichbinder/mcp2zigbee2mqtt (linux/amd64 + linux/arm64), tags 0.2.0, 0.2, latest
+# Pushing a tag like v2.0.0 publishes that version:
+# - Docker image ghcr.io/ichbinder/mcp2zigbee2mqtt (linux/amd64 + linux/arm64), tags 2.0.0, 2.0, 2, latest
 # - npm package mcp2zigbee2mqtt, if the repository variable NPM_PUBLISH is "true"
 # - GitHub release with the notes from the matching section in CHANGELOG.md
 
@@ -61,6 +61,7 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
 
       - uses: docker/build-push-action@v7
         with:
