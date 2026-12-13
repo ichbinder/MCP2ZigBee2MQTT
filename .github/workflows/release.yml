@@ -1,0 +1,205 @@
+name: Release
+
+# Creates a release with one click: Actions > Release > Run workflow, or
+#   gh workflow run release.yml -f bump=minor
+#
+# 1. Bumps the version in package.json, turns the "Unreleased" section of CHANGELOG.md into the
+#    notes of the new version, runs the tests, then commits and tags the release on main.
+# 2. Publishes the Docker image ghcr.io/ichbinder/mcp2zigbee2mqtt (linux/amd64 + linux/arm64)
+#    with the tags X.Y.Z, X.Y, X and latest.
+# 3. Publishes the npm package mcp2zigbee2mqtt, if the repository variable NPM_PUBLISH is "true".
+# 4. Creates the GitHub release with the notes from CHANGELOG.md.
+#
+# Everything runs in this one workflow because a tag pushed with the workflow token does not start
+# other workflows. If a publishing job fails after the tag was pushed, use "Re-run failed jobs".
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version bump: patch = bug fixes, minor = new features, major = breaking changes'
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      dry_run:
+        description: 'Dry run: prepare and test the release, but push and publish nothing'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - name: Check branch
+        if: ${{ !inputs.dry_run && github.ref != 'refs/heads/main' }}
+        run: |
+          echo "::error::Releases are made from main, not from $GITHUB_REF_NAME. A dry run works on any branch."
+          exit 1
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Bump version and update CHANGELOG.md
+        id: bump
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          npm version "$BUMP" --no-git-tag-version
+          version=$(node -p 'require("./package.json").version')
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            echo "::error::Tag v$version already exists"
+            exit 1
+          fi
+          node scripts/changelog.mjs release "$version" "$(date -u +%F)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build and test
+        run: npm test
+
+      - name: Commit and tag
+        id: commit
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          git config user.name "$GITHUB_ACTOR"
+          git config user.email "$GITHUB_ACTOR_ID+$GITHUB_ACTOR@users.noreply.github.com"
+          git commit --all --message "Release $VERSION"
+          git tag --annotate "v$VERSION" --message "Release $VERSION"
+          git show --stat HEAD
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Show release notes
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+          TITLE: ${{ inputs.dry_run && 'Dry run' || 'Release' }}
+        run: |
+          {
+            echo "## $TITLE v$VERSION"
+            echo
+            node scripts/changelog.mjs notes "$VERSION"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Push commit and tag
+        if: ${{ !inputs.dry_run }}
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: git push --atomic origin HEAD:main "v$VERSION"
+
+  docker:
+    name: Docker image
+    needs: prepare
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ needs.prepare.outputs.version }}
+
+      # Only the last step of the runtime image runs under emulation; the build stage runs natively
+      - uses: docker/setup-qemu-action@v4
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/ichbinder/mcp2zigbee2mqtt
+          tags: |
+            type=semver,pattern={{version}},value=v${{ needs.prepare.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=v${{ needs.prepare.outputs.version }}
+            type=semver,pattern={{major}},value=v${{ needs.prepare.outputs.version }}
+          flavor: latest=true
+          # The run started on the commit before the release commit
+          labels: org.opencontainers.image.revision=${{ needs.prepare.outputs.sha }}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=release
+          cache-to: type=gha,scope=release,mode=max
+
+  npm:
+    name: npm package
+    needs: prepare
+    # One-time setup:
+    # 1. Authentication: either store a granular npm access token as secret NPM_TOKEN, or configure
+    #    trusted publishing on npmjs.com (package settings > Trusted publisher > GitHub Actions,
+    #    workflow file release.yml). Trusted publishing can only be configured once the package exists.
+    # 2. Enable this job: gh variable set NPM_PUBLISH --body true
+    if: ${{ !inputs.dry_run && vars.NPM_PUBLISH == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing and provenance
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ needs.prepare.outputs.version }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+
+      - run: npm ci
+
+      # Uses trusted publishing (OIDC) when it is configured for the package on npmjs.com, otherwise the
+      # NPM_TOKEN secret. prepack builds dist/ before packing. The tests ran in the prepare job.
+      - run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  release:
+    name: GitHub release
+    needs: [prepare, docker, npm]
+    # Only once the image is published, and not if publishing to npm failed (skipped is fine)
+    if: ${{ !cancelled() && needs.docker.result == 'success' && needs.npm.result != 'failure' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ needs.prepare.outputs.version }}
+
+      - name: Create release from CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          node scripts/changelog.mjs notes "$VERSION" > release-notes.md
+          gh release create "v$VERSION" --verify-tag --title "v$VERSION" --notes-file release-notes.md

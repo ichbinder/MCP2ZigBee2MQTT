@@ -12,6 +12,19 @@ Pick one of three setups:
 
 In every setup the container should run permanently. It listens to MQTT all the time, so `last_seen` and the list of recently added devices stay current. Each client session is a separate short-lived process that uses the same database.
 
+## Getting the files
+
+All setups use Docker Compose with the published image `ghcr.io/ichbinder/mcp2zigbee2mqtt` (amd64 and arm64). You need no checkout of the repository, only a compose file and a `.env`:
+
+```bash
+mkdir zigbee2mqtt-mcp && cd zigbee2mqtt-mcp
+curl -fsSLO https://raw.githubusercontent.com/ichbinder/MCP2ZigBee2MQTT/main/docker-compose.yml           # setups 1 and 2
+curl -fsSLO https://raw.githubusercontent.com/ichbinder/MCP2ZigBee2MQTT/main/docker-compose-remote.yml    # setup 3
+curl -fsSL https://raw.githubusercontent.com/ichbinder/MCP2ZigBee2MQTT/main/.env.example -o .env
+```
+
+The compose files use the `latest` tag. To pin a version, change the `image:` line to e.g. `:2` (gets all 2.x updates, no breaking changes) or `:2.0.0` (exactly this release).
+
 ## Configuring MQTT inside Docker
 
 Inside a container, `localhost` is the container itself, not the machine it runs on. So if the broker runs on the same machine as the container, use:
@@ -26,10 +39,10 @@ Both compose files map `host.docker.internal` to the host, on Linux as well. If 
 
 ## 1. Local (Docker on your computer)
 
+In the directory with `docker-compose.yml` and `.env` (see [Getting the files](#getting-the-files)):
+
 ```bash
-git clone https://github.com/ichbinder/MCP2ZigBee2MQTT.git
-cd MCP2ZigBee2MQTT
-cp .env.example .env   # set MQTT_BROKER_URL, MQTT_USERNAME, MQTT_PASSWORD
+nano .env   # set MQTT_BROKER_URL, MQTT_USERNAME, MQTT_PASSWORD
 docker compose up -d
 docker compose logs -f
 ```
@@ -51,13 +64,13 @@ Client configuration, e.g. for Claude Desktop (`~/Library/Application Support/Cl
 
 Quit Claude Desktop completely and start it again after changing the file.
 
-**Start the container automatically:** [`mcp-wrapper.sh`](mcp-wrapper.sh) starts the container if it isn't running and then opens the session. Use it as the command instead:
+**Start the container automatically:** [`mcp-wrapper.sh`](mcp-wrapper.sh) starts the container if it isn't running and then opens the session. Put it next to `docker-compose.yml` (`curl -fsSLO https://raw.githubusercontent.com/ichbinder/MCP2ZigBee2MQTT/main/mcp-wrapper.sh && chmod +x mcp-wrapper.sh`) and use it as the command instead:
 
 ```json
 {
   "mcpServers": {
     "zigbee2mqtt": {
-      "command": "/path/to/MCP2ZigBee2MQTT/mcp-wrapper.sh"
+      "command": "/path/to/zigbee2mqtt-mcp/mcp-wrapper.sh"
     }
   }
 }
@@ -67,12 +80,10 @@ Quit Claude Desktop completely and start it again after changing the file.
 
 The server runs in stdio mode, and the client starts each session over SSH. You need no open port besides SSH, and the connection is encrypted.
 
-**On the server:**
+**On the server**, in the directory with `docker-compose.yml` and `.env` (see [Getting the files](#getting-the-files)):
 
 ```bash
-git clone https://github.com/ichbinder/MCP2ZigBee2MQTT.git
-cd MCP2ZigBee2MQTT
-cp .env.example .env   # MQTT settings, see "Configuring MQTT inside Docker"
+nano .env   # MQTT settings, see "Configuring MQTT inside Docker"
 docker compose up -d
 ```
 
@@ -110,10 +121,10 @@ Host zigbee-server
 
 **On the server:**
 
+In the directory with `docker-compose-remote.yml` and `.env` (see [Getting the files](#getting-the-files)):
+
 ```bash
-git clone https://github.com/ichbinder/MCP2ZigBee2MQTT.git
-cd MCP2ZigBee2MQTT
-cp .env.example .env   # MQTT settings, plus API_KEY=<output of: openssl rand -hex 32>
+nano .env   # MQTT settings, plus API_KEY=<output of: openssl rand -hex 32>
 docker compose -f docker-compose-remote.yml up -d
 curl http://localhost:3235/health
 ```
@@ -177,7 +188,7 @@ All commands run in the project directory. For the HTTP setup, add `-f docker-co
 | Task | Command |
 |---|---|
 | Show logs | `docker compose logs -f` (more detail: `LOG_LEVEL=debug` in `.env`, then `docker compose up -d`) |
-| Update | `git pull && docker compose up -d --build` |
+| Update | `docker compose pull && docker compose up -d` (in a checkout of the repository: `git pull && docker compose up -d --build`) |
 | Back up the database | `docker compose stop`, copy `data/`, `docker compose start` |
 | Reset the database | `docker compose down`, delete `data/`, `docker compose up -d` |
 

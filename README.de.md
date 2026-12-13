@@ -19,16 +19,20 @@ Der Server abonniert deinen MQTT-Broker und lernt aus den Nachrichten von Zigbee
 - Zigbee2MQTT und ein MQTT-Broker (z. B. Mosquitto)
 - Docker oder Node.js 22.12+ (empfohlen: Node.js 26 LTS)
 
-## Schnellstart (lokal, stdio)
+## Schnellstart (Docker)
+
+Starte den Server einmal. Er läuft dann dauerhaft und sammelt im Hintergrund die Gerätedaten:
 
 ```bash
-git clone https://github.com/ichbinder/MCP2ZigBee2MQTT.git
-cd MCP2ZigBee2MQTT
-cp .env.example .env   # mindestens MQTT_BROKER_URL eintragen
-docker compose up -d
+docker run -d --name zigbee2mqtt-mcp --restart unless-stopped \
+  -e MQTT_BROKER_URL=mqtt://192.168.1.10:1883 \
+  -v zigbee2mqtt-mcp-data:/data \
+  ghcr.io/ichbinder/mcp2zigbee2mqtt:latest
 ```
 
-Der Container läuft dauerhaft und hält die Gerätedatenbank in `./data` aktuell. Dein MCP-Client startet darin per `docker exec` eine Sitzung. Für Claude Desktop trägst du das in `claude_desktop_config.json` ein:
+Trag die Adresse deines Brokers ein und ergänze `-e MQTT_USERNAME=… -e MQTT_PASSWORD=…`, falls er Zugangsdaten braucht. Läuft der Broker auf demselben Rechner, nimm `mqtt://host.docker.internal:1883` und ergänze `--add-host host.docker.internal:host-gateway`.
+
+Dein MCP-Client öffnet eine Sitzung im laufenden Container. Für Claude Desktop trägst du das in `claude_desktop_config.json` ein:
 
 ```json
 {
@@ -41,30 +45,38 @@ Der Container läuft dauerhaft und hält die Gerätedatenbank in `./data` aktuel
 }
 ```
 
-**Ohne Docker:** `npm ci && npm run build` ausführen und den Client direkt auf Node.js zeigen lassen:
+## Ohne Docker (npx)
+
+Mit installiertem Node.js 22.12+ kann der MCP-Client den Server selbst starten:
 
 ```json
 {
   "mcpServers": {
     "zigbee2mqtt": {
-      "command": "node",
-      "args": ["/pfad/zu/MCP2ZigBee2MQTT/dist/index.js"],
+      "command": "npx",
+      "args": ["-y", "mcp2zigbee2mqtt"],
       "env": {
-        "MQTT_BROKER_URL": "mqtt://localhost:1883",
-        "DB_PATH": "/pfad/zu/zigbee2mqtt.db"
+        "MQTT_BROKER_URL": "mqtt://192.168.1.10:1883",
+        "DB_PATH": "/Users/du/zigbee2mqtt-mcp.db"
       }
     }
   }
 }
 ```
 
+Setz `DB_PATH` auf einen absoluten Pfad, an dem die Datenbank geschrieben werden darf; Clients starten Server oft in einem Ordner ohne Schreibrechte. In dieser Variante hört der Server nur auf MQTT, solange der Client läuft. `last_seen` und die Liste neu hinzugekommener Geräte sind deshalb weniger vollständig als mit Docker.
+
 ## Fernzugriff (HTTP)
 
 Der Server läuft auf dem Rechner neben deinem Broker, und du verbindest dich übers Netzwerk:
 
 ```bash
-cp .env.example .env   # MQTT_BROKER_URL und API_KEY setzen (openssl rand -hex 32)
-docker compose -f docker-compose-remote.yml up -d
+API_KEY=$(openssl rand -hex 32) && echo "API-Key: $API_KEY"
+docker run -d --name zigbee2mqtt-mcp --restart unless-stopped -p 3235:3235 \
+  -e TRANSPORT_MODE=http -e API_KEY="$API_KEY" \
+  -e MQTT_BROKER_URL=mqtt://192.168.1.10:1883 \
+  -v zigbee2mqtt-mcp-data:/data \
+  ghcr.io/ichbinder/mcp2zigbee2mqtt:latest
 ```
 
 | Endpunkt | Zweck |
@@ -100,7 +112,7 @@ claude mcp add --transport http zigbee2mqtt http://192.168.1.100:3235/mcp \
 }
 ```
 
-Wenn du das Repo lokal ausgecheckt hast (`npm ci`), kann stattdessen das mitgelieferte [`http-client.js`](http-client.js) die Brücke sein; es verbindet sich mit `/sse` und liest `MCP_SERVER_URL` und `MCP_API_KEY`. Einfaches HTTP ist unverschlüsselt. Für den Zugriff von außerhalb deines Heimnetzes nimm deshalb ein VPN, einen SSH-Tunnel oder einen HTTPS-Reverse-Proxy. Details, eine Variante über SSH und Beispiele für Reverse-Proxys (auf Englisch): [DEPLOYMENT.md](DEPLOYMENT.md).
+Wenn du das Repo lokal ausgecheckt hast (`npm ci`), kann stattdessen das mitgelieferte [`http-client.js`](http-client.js) die Brücke sein; es verbindet sich mit `/sse` und liest `MCP_SERVER_URL` und `MCP_API_KEY`. Einfaches HTTP ist unverschlüsselt. Für den Zugriff von außerhalb deines Heimnetzes nimm deshalb ein VPN, einen SSH-Tunnel oder einen HTTPS-Reverse-Proxy. Docker-Compose-Dateien, eine Variante über SSH und Beispiele für Reverse-Proxys (auf Englisch): [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Konfiguration
 
@@ -145,9 +157,10 @@ Geräte sprichst du über ihren Friendly Name oder ihre IEEE-Adresse an. Möglic
 ## Fehlersuche
 
 - **Keine Geräte:** Prüfe, ob Zigbee2MQTT online ist (`zigbee2mqtt/bridge/state`), ob `MQTT_BASE_TOPIC` passt und ob der MQTT-Benutzer das Topic lesen darf.
-- **Broker läuft auf dem Docker-Host:** `mqtt://host.docker.internal:1883` verwenden.
-- **Mehr Details:** `LOG_LEVEL=debug` setzen und `docker compose logs -f` anschauen.
-- **Datenbank zurücksetzen:** Container stoppen und `./data` löschen. Die Geräteliste wird aus den Retained Messages von Zigbee2MQTT neu aufgebaut.
+- **Broker läuft auf dem Docker-Host:** `mqtt://host.docker.internal:1883` verwenden (bei `docker run` zusätzlich `--add-host host.docker.internal:host-gateway`).
+- **Mehr Details:** `LOG_LEVEL=debug` setzen und `docker logs -f zigbee2mqtt-mcp` anschauen.
+- **Update:** `docker pull ghcr.io/ichbinder/mcp2zigbee2mqtt:latest`, dann den Container entfernen (`docker rm -f zigbee2mqtt-mcp`) und den `docker run`-Befehl erneut ausführen. Das Daten-Volume bleibt erhalten.
+- **Datenbank zurücksetzen:** Container und Volume entfernen (`docker volume rm zigbee2mqtt-mcp-data`). Die Geräteliste wird aus den Retained Messages von Zigbee2MQTT neu aufgebaut.
 
 ## Entwicklung
 
@@ -156,7 +169,9 @@ npm ci
 npm test    # baut das Projekt und führt alle Tests mit Vitest aus
 ```
 
-Die Tests brauchen keine externen Dienste: Ein MQTT-Broker im selben Prozess ([Aedes](https://github.com/moscajs/aedes)) übernimmt die Rolle von Zigbee2MQTT. GitHub Actions führt sie auf Node.js 22, 24 und 26 aus und baut das Docker-Image mit Smoke-Tests.
+Die Tests brauchen keine externen Dienste: Ein MQTT-Broker im selben Prozess ([Aedes](https://github.com/moscajs/aedes)) übernimmt die Rolle von Zigbee2MQTT. GitHub Actions führt sie auf Node.js 22, 24 und 26 aus und testet außerdem das npm-Paket und das Docker-Image (amd64 und arm64). In einem Checkout baut `docker compose up -d --build` das Image aus dem Quellcode.
+
+**Release erstellen:** jede Änderung in [CHANGELOG.md](CHANGELOG.md) unter `Unreleased` beschreiben. Für das Release unter *Actions → Release → Run workflow* `patch` (Fehlerbehebungen), `minor` (neue Funktionen) oder `major` (Breaking Changes) wählen oder `gh workflow run release.yml -f bump=minor` ausführen. Der [Release-Workflow](.github/workflows/release.yml) zählt die Version hoch, datiert den Changelog-Abschnitt, setzt den Tag und veröffentlicht das Docker-Image, das npm-Paket und das GitHub-Release. Mit *dry run* bereitet er das Release nur vor und testet es.
 
 ```
 src/

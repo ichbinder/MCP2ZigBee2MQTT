@@ -19,16 +19,20 @@ The server subscribes to your MQTT broker and learns each device's fields, capab
 - Zigbee2MQTT and an MQTT broker (e.g. Mosquitto)
 - Docker, or Node.js 22.12+ (Node.js 26 LTS recommended)
 
-## Quick start (local, stdio)
+## Quick start (Docker)
+
+Start the server once. It keeps running and collects device data in the background:
 
 ```bash
-git clone https://github.com/ichbinder/MCP2ZigBee2MQTT.git
-cd MCP2ZigBee2MQTT
-cp .env.example .env   # set at least MQTT_BROKER_URL
-docker compose up -d
+docker run -d --name zigbee2mqtt-mcp --restart unless-stopped \
+  -e MQTT_BROKER_URL=mqtt://192.168.1.10:1883 \
+  -v zigbee2mqtt-mcp-data:/data \
+  ghcr.io/ichbinder/mcp2zigbee2mqtt:latest
 ```
 
-The container runs permanently and keeps the device database in `./data` up to date. Your MCP client starts a session inside it with `docker exec`. For Claude Desktop, add this to `claude_desktop_config.json`:
+Use your broker's address, and add `-e MQTT_USERNAME=… -e MQTT_PASSWORD=…` if it needs credentials. If the broker runs on the same machine, use `mqtt://host.docker.internal:1883` and add `--add-host host.docker.internal:host-gateway`.
+
+Your MCP client opens a session in the running container. For Claude Desktop, add this to `claude_desktop_config.json`:
 
 ```json
 {
@@ -41,30 +45,38 @@ The container runs permanently and keeps the device database in `./data` up to d
 }
 ```
 
-**Without Docker:** run `npm ci && npm run build`, then point the client at Node.js directly:
+## Without Docker (npx)
+
+With Node.js 22.12+ installed, the MCP client can start the server itself:
 
 ```json
 {
   "mcpServers": {
     "zigbee2mqtt": {
-      "command": "node",
-      "args": ["/path/to/MCP2ZigBee2MQTT/dist/index.js"],
+      "command": "npx",
+      "args": ["-y", "mcp2zigbee2mqtt"],
       "env": {
-        "MQTT_BROKER_URL": "mqtt://localhost:1883",
-        "DB_PATH": "/path/to/zigbee2mqtt.db"
+        "MQTT_BROKER_URL": "mqtt://192.168.1.10:1883",
+        "DB_PATH": "/Users/you/zigbee2mqtt-mcp.db"
       }
     }
   }
 }
 ```
 
+Set `DB_PATH` to an absolute path where the database may be written; clients often start servers in a directory they cannot write to. In this mode the server only listens to MQTT while the client is running, so `last_seen` and the list of recently added devices are less complete than with Docker.
+
 ## Remote access (HTTP)
 
 Run the server on the machine next to your broker and connect over the network:
 
 ```bash
-cp .env.example .env   # set MQTT_BROKER_URL and API_KEY (openssl rand -hex 32)
-docker compose -f docker-compose-remote.yml up -d
+API_KEY=$(openssl rand -hex 32) && echo "API key: $API_KEY"
+docker run -d --name zigbee2mqtt-mcp --restart unless-stopped -p 3235:3235 \
+  -e TRANSPORT_MODE=http -e API_KEY="$API_KEY" \
+  -e MQTT_BROKER_URL=mqtt://192.168.1.10:1883 \
+  -v zigbee2mqtt-mcp-data:/data \
+  ghcr.io/ichbinder/mcp2zigbee2mqtt:latest
 ```
 
 | Endpoint | Purpose |
@@ -100,7 +112,7 @@ claude mcp add --transport http zigbee2mqtt http://192.168.1.100:3235/mcp \
 }
 ```
 
-If you have a local checkout (`npm ci`), the included [`http-client.js`](http-client.js) can serve as the bridge instead; it connects to `/sse` and reads `MCP_SERVER_URL` and `MCP_API_KEY`. Plain HTTP is unencrypted, so for access from outside your home network use a VPN, an SSH tunnel or an HTTPS reverse proxy. Details, an SSH-based alternative and reverse proxy examples: [DEPLOYMENT.md](DEPLOYMENT.md).
+If you have a local checkout (`npm ci`), the included [`http-client.js`](http-client.js) can serve as the bridge instead; it connects to `/sse` and reads `MCP_SERVER_URL` and `MCP_API_KEY`. Plain HTTP is unencrypted, so for access from outside your home network use a VPN, an SSH tunnel or an HTTPS reverse proxy. Docker Compose files, an SSH-based alternative and reverse proxy examples: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Configuration
 
@@ -145,9 +157,10 @@ Devices are addressed by friendly name or IEEE address. Things you can ask:
 ## Troubleshooting
 
 - **No devices:** check that Zigbee2MQTT is online (`zigbee2mqtt/bridge/state`), that `MQTT_BASE_TOPIC` matches and that the MQTT user may read it.
-- **Broker runs on the Docker host:** use `mqtt://host.docker.internal:1883`.
-- **More details:** set `LOG_LEVEL=debug` and check `docker compose logs -f`.
-- **Reset the database:** stop the container and delete `./data`. The device list is rebuilt from Zigbee2MQTT's retained messages.
+- **Broker runs on the Docker host:** use `mqtt://host.docker.internal:1883` (with `docker run`, also add `--add-host host.docker.internal:host-gateway`).
+- **More details:** set `LOG_LEVEL=debug` and check `docker logs -f zigbee2mqtt-mcp`.
+- **Update:** `docker pull ghcr.io/ichbinder/mcp2zigbee2mqtt:latest`, then remove the container (`docker rm -f zigbee2mqtt-mcp`) and run the `docker run` command again. The data volume is kept.
+- **Reset the database:** remove the container and the volume (`docker volume rm zigbee2mqtt-mcp-data`). The device list is rebuilt from Zigbee2MQTT's retained messages.
 
 ## Development
 
@@ -156,7 +169,9 @@ npm ci
 npm test    # builds, then runs all tests with Vitest
 ```
 
-The tests need no external services: an in-process MQTT broker ([Aedes](https://github.com/moscajs/aedes)) stands in for Zigbee2MQTT. GitHub Actions runs them on Node.js 22, 24 and 26 and builds the Docker image with smoke tests.
+The tests need no external services: an in-process MQTT broker ([Aedes](https://github.com/moscajs/aedes)) stands in for Zigbee2MQTT. GitHub Actions runs them on Node.js 22, 24 and 26 and also tests the npm package and the Docker image (amd64 and arm64). In a checkout, `docker compose up -d --build` builds the image from source.
+
+**Releasing:** describe every change under `Unreleased` in [CHANGELOG.md](CHANGELOG.md). To release, open *Actions → Release → Run workflow* and pick `patch` (bug fixes), `minor` (new features) or `major` (breaking changes), or run `gh workflow run release.yml -f bump=minor`. The [release workflow](.github/workflows/release.yml) bumps the version, dates the changelog section, tags the release and publishes the Docker image, the npm package and the GitHub release. With *dry run* it only prepares and tests the release.
 
 ```
 src/

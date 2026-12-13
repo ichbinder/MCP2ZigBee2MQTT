@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import {
@@ -8,6 +9,9 @@ import {
 import { ZigbeeDatabase } from './database.js';
 import { MqttListener } from './mqtt-listener.js';
 import { DeviceInfo, DeviceFieldInfo, IntegrationInfo } from './types.js';
+
+// package.json sits one level above both src/ and dist/
+const { version } = createRequire(import.meta.url)('../package.json') as { version: string };
 
 export class ZigbeeMcpServer {
   private server: Server;
@@ -23,7 +27,7 @@ export class ZigbeeMcpServer {
     this.server = new Server(
       {
         name: 'zigbee2mqtt-mcp',
-        version: '1.0.0',
+        version,
       },
       {
         capabilities: {

@@ -35,9 +35,36 @@ jobs:
       - name: Build and test
         run: npm test
 
+      - name: "Smoke test: npm package"
+        # Install the packed package into an empty directory, as npx would, and start it via its bin.
+        # No broker is reachable, so it must open the database and then exit with a fatal MQTT error.
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          npm init -y > /dev/null
+          npm install ./mcp2zigbee2mqtt-*.tgz
+          set +e
+          output=$(LOG_LEVEL=debug DB_PATH="$RUNNER_TEMP/smoke.db" MQTT_BROKER_URL=mqtt://127.0.0.1:1 \
+            ./node_modules/.bin/mcp2zigbee2mqtt < /dev/null 2>&1)
+          code=$?
+          set -e
+          echo "$output"
+          test "$code" -eq 1
+          echo "$output" | grep -q "Database initialized"
+          echo "$output" | grep -q "Fatal error"
+
   docker:
-    name: Docker image
-    runs-on: ubuntu-latest
+    name: Docker image (${{ matrix.arch }})
+    # Native runners for both architectures, so the published arm64 image is tested as well
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
 
@@ -47,23 +74,25 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
+          platforms: linux/${{ matrix.arch }}
           push: false
           load: true
           tags: mcp2zigbee2mqtt:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=ci-${{ matrix.arch }}
+          cache-to: type=gha,scope=ci-${{ matrix.arch }},mode=max
 
       - name: "Smoke test: database initializes in the image"
         # No broker is reachable, so the server must open the SQLite database (loads the
         # native better-sqlite3 binding) and then exit with a fatal MQTT connection error.
         run: |
           set +e
-          output=$(docker run --rm -e LOG_LEVEL=debug -e DB_PATH=/data/smoke.db \
+          output=$(docker run --rm -e LOG_LEVEL=debug \
             -e MQTT_BROKER_URL=mqtt://127.0.0.1:1 mcp2zigbee2mqtt:ci 2>&1)
           code=$?
           set -e
           echo "$output"
           test "$code" -eq 1
+          echo "$output" | grep -q "Database: /data/zigbee2mqtt.db"
           echo "$output" | grep -q "Database initialized"
           echo "$output" | grep -q "Fatal error"
 

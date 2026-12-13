@@ -12,6 +12,7 @@ import {
   waitForOutput,
   type ServerProcess,
 } from './helpers/server-process.js';
+import pkg from '../package.json' with { type: 'json' };
 
 describe('stdio mode (end-to-end)', () => {
   let broker: TestBroker;
@@ -47,7 +48,7 @@ describe('stdio mode (end-to-end)', () => {
   });
 
   it('completes the MCP handshake without an API key', () => {
-    expect(client.getServerVersion()).toMatchObject({ name: 'zigbee2mqtt-mcp' });
+    expect(client.getServerVersion()).toMatchObject({ name: 'zigbee2mqtt-mcp', version: pkg.version });
   });
 
   it('lists tools', async () => {

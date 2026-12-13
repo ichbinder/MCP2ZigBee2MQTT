@@ -1,7 +1,8 @@
-version: '3.8'
-
 services:
   zigbee2mqtt-mcp:
+    # Pulls the published image; in a checkout of the repository, `docker compose up -d --build`
+    # builds it from source instead.
+    image: ghcr.io/ichbinder/mcp2zigbee2mqtt:latest
     build: .
     container_name: zigbee2mqtt-mcp
     restart: unless-stopped
@@ -20,7 +21,3 @@ services:
     # If you need to connect to MQTT broker on host machine
     extra_hosts:
       - "host.docker.internal:host-gateway"
-
-volumes:
-  data:
-    driver: local
