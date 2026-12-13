@@ -19,6 +19,14 @@ describe('redactUrlCredentials', () => {
     expect(redactUrlCredentials('https://www.zigbee2mqtt.io/devices/X.html')).toBe('https://www.zigbee2mqtt.io/devices/X.html');
   });
 
+  it('stays fast on long input without a credentials URL', () => {
+    for (const text of ['x'.repeat(100_000), 'mqtt://' + 'x'.repeat(100_000)]) {
+      const start = performance.now();
+      redactUrlCredentials(text);
+      expect(performance.now() - start, text.slice(0, 10)).toBeLessThan(100);
+    }
+  });
+
   it('redacts every URL in a text', () => {
     expect(redactUrlCredentials('a mqtt://u:p@h1 and mqtts://v:q@h2')).toBe('a mqtt://***@h1 and mqtts://***@h2');
   });

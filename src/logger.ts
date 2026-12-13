@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { MIN_SECRET_LENGTH, redactSecrets } from './redact.js';
 
 /**
@@ -37,9 +38,10 @@ export class Logger {
 
   private format(args: any[]): any[] {
     return args.map(arg => {
-      if (typeof arg === 'string') return redactSecrets(arg, this.secrets);
-      if (arg instanceof Error) return redactSecrets(arg.stack ?? arg.message, this.secrets);
-      return arg;
+      // Everything else is printed the way console.error would (Errors with code, cause and
+      // AggregateError entries, objects), but redacted.
+      const text = typeof arg === 'string' ? arg : inspect(arg, { depth: 4 });
+      return redactSecrets(text, this.secrets);
     });
   }
 

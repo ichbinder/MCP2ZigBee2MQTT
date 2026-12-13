@@ -28,6 +28,21 @@ describe('Logger redaction', () => {
     expect(printed()).not.toContain('pw@');
   });
 
+  it('keeps the details of an AggregateError such as ECONNREFUSED', () => {
+    const refused = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:1883'), { code: 'ECONNREFUSED', port: 1883 });
+    const error = Object.assign(new AggregateError([refused], ''), { code: 'ECONNREFUSED' });
+    log.error('Fatal error:', error);
+    expect(printed()).toContain('127.0.0.1:1883');
+    expect(printed()).toContain('ECONNREFUSED');
+  });
+
+  it('redacts credentials in the cause of an Error and in plain objects', () => {
+    log.error('Failed:', new Error('outer', { cause: new Error('inner mqtt://u:pw@h') }));
+    log.debug('Options:', { url: 'mqtt://u:pw@h' });
+    expect(printed()).toContain('inner mqtt://***@h');
+    expect(printed()).not.toContain('pw@');
+  });
+
   it('redacts a registered secret', () => {
     log.addSecret('topsecret-key');
     log.info('key=topsecret-key');
