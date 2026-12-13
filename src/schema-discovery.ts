@@ -23,7 +23,6 @@ export class SchemaDiscovery {
       description: device.definition?.description,
       device_type: device.type,
       disabled: device.disabled ?? false,
-      last_seen: Date.now(),
     };
 
     this.db.upsertDevice(dbDevice);
