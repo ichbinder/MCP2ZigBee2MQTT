@@ -215,4 +215,32 @@ describe('ZigbeeMcpServer tools', () => {
   it('reports unknown tools', async () => {
     expect(await call('self_destruct')).toBe('Error: Unknown tool: self_destruct');
   });
+
+  it('marks failed tool calls with isError so clients can tell them apart from results', async () => {
+    const failures: Array<[string, Record<string, unknown>]> = [
+      ['get_device_info', { device: 'nope' }],
+      ['get_device_state', { device: 'nope' }],
+      ['send_command', { device: 'nope', command: { state: 'ON' } }],
+      ['get_integration_info', { device: 'nope' }],
+      ['get_device_documentation', { device: 'nope' }],
+      ['self_destruct', {}],
+    ];
+    for (const [name, args] of failures) {
+      const result = await client.callTool({ name, arguments: args });
+      expect(result.isError, name).toBe(true);
+    }
+
+    publishCommand.mockRejectedValueOnce(new Error('MQTT client not connected'));
+    const mqttFailure = await client.callTool({ name: 'send_command', arguments: { device: 'coffee_plug', command: { state: 'ON' } } });
+    expect(mqttFailure.isError).toBe(true);
+  });
+
+  it('does not set isError on successful tool calls', async () => {
+    for (const name of ['list_devices', 'list_groups', 'get_stats', 'get_recent_devices']) {
+      const result = await client.callTool({ name, arguments: {} });
+      expect(result.isError, name).toBeFalsy();
+    }
+    const command = await client.callTool({ name: 'send_command', arguments: { device: 'coffee_plug', command: { state: 'ON' } } });
+    expect(command.isError).toBeFalsy();
+  });
 });

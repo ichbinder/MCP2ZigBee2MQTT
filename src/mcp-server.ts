@@ -77,6 +77,8 @@ export class ZigbeeMcpServer {
             throw new Error(`Unknown tool: ${name}`);
         }
       } catch (error) {
+        // Tool failures are reported as a tool result with isError, so the model can see
+        // and react to them (see the MCP spec on tool error handling).
         return {
           content: [
             {
@@ -84,6 +86,7 @@ export class ZigbeeMcpServer {
               text: `Error: ${error instanceof Error ? error.message : String(error)}`,
             },
           ],
+          isError: true,
         };
       }
     });
