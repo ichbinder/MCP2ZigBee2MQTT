@@ -22,6 +22,12 @@ export const READ_ONLY_DB: ToolAnnotations = {
   openWorldHint: false,
 };
 
+/** Read-only tools that fetch from the internet (zigbee2mqtt.io) instead of only the database. */
+export const READ_ONLY_WEB: ToolAnnotations = {
+  ...READ_ONLY_DB,
+  openWorldHint: true,
+};
+
 /**
  * Tools that change a device's state over the network. Not destructive (the change can be
  * undone) and not idempotent (TOGGLE or brightness_step act again on every call).
@@ -241,7 +247,7 @@ export class ZigbeeMcpServer {
       },
       {
         name: 'get_device_documentation',
-        annotations: { title: 'Get device documentation', ...READ_ONLY_DB },
+        annotations: { title: 'Get device documentation', ...READ_ONLY_WEB },
         description: 'Get link to official Zigbee2MQTT documentation for a specific device model. Useful for detailed device specifications, supported features, and troubleshooting.',
         inputSchema: {
           type: 'object',

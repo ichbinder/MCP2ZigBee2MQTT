@@ -90,15 +90,17 @@ describe('ZigbeeMcpServer tools', () => {
     }
   });
 
-  it('marks only send_command as changing state and reaching the network', async () => {
+  it('marks only send_command as changing state, and only it and the documentation lookup as reaching out', async () => {
+    const expected: Record<string, object> = {
+      send_command: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      // fetches the device page from zigbee2mqtt.io
+      get_device_documentation: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    };
+    const databaseRead = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
     const { tools } = await client.listTools();
     for (const tool of tools) {
       const { title: _title, ...hints } = tool.annotations ?? {};
-      expect(hints, tool.name).toEqual(
-        tool.name === 'send_command'
-          ? { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }
-          : { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      );
+      expect(hints, tool.name).toEqual(expected[tool.name] ?? databaseRead);
     }
   });
 
