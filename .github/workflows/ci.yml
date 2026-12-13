@@ -19,8 +19,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Vitest needs Node >= 22.12. Node 24 follows once better-sqlite3 is updated.
-        node-version: [22]
+        # All Node.js LTS lines that are still supported (see "engines" in package.json)
+        node-version: [22, 24, 26]
     steps:
       - uses: actions/checkout@v7
 

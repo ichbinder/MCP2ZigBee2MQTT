@@ -7,7 +7,13 @@ export class ZigbeeDatabase {
   private db: Database.Database;
 
   constructor(dbPath: string) {
-    this.db = new Database(dbPath);
+    // Several processes may share the database file, e.g. the long-running container plus a
+    // second instance started via `docker exec` (#9). Wait up to 15s for locks held by
+    // another process instead of failing right away with SQLITE_BUSY.
+    this.db = new Database(dbPath, { timeout: 15_000 });
+    // WAL lets readers and a writer work at the same time; NORMAL sync is safe with WAL.
+    this.db.pragma('journal_mode = WAL');
+    this.db.pragma('synchronous = NORMAL');
     this.initSchema();
   }
 

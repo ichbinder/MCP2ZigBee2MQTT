@@ -1,86 +1,62 @@
 #!/usr/bin/env node
 
 /**
- * HTTP MCP Client
- * Verbindet sich zu einem MCP Server über HTTP/SSE (lokal oder remote)
- * und stellt stdio-Interface für Claude Desktop bereit
+ * stdio <-> HTTP/SSE bridge for MCP clients that only speak stdio (e.g. Claude Desktop).
+ * Connects to the server's /sse endpoint and forwards JSON-RPC messages in both directions.
+ *
+ * Environment variables:
+ *   MCP_SERVER_URL  Base URL of the server (default: http://localhost:3235)
+ *   MCP_API_KEY     The server's API key (required when the server runs in HTTP mode)
+ *
+ * Example: MCP_SERVER_URL=http://192.168.1.100:3235 MCP_API_KEY=... node http-client.js
  */
 
-import { EventSource } from 'eventsource';
-import fetch from 'node-fetch';
+import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 
-// Konfiguration
-const SERVER_URL = process.env.MCP_SERVER_URL || 'http://localhost:3235';
-const API_KEY = process.env.MCP_API_KEY || '';
+const serverUrl = (process.env.MCP_SERVER_URL || 'http://localhost:3235').replace(/\/+$/, '');
+const apiKey = process.env.MCP_API_KEY || '';
+const authHeaders = apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
 
-const SSE_URL = `${SERVER_URL}/sse`;
-const MESSAGE_URL = `${SERVER_URL}/messages`;
+// Upstream: the MCP server over HTTP/SSE. The API key is sent on the SSE stream (GET /sse)
+// and on every message (POST /messages); the SDK takes care of the session ID.
+const upstream = new SSEClientTransport(new URL(`${serverUrl}/sse`), {
+  eventSourceInit: {
+    fetch: (url, init) => fetch(url, { ...init, headers: { ...init?.headers, ...authHeaders } }),
+  },
+  requestInit: { headers: authHeaders },
+});
 
-const headers = API_KEY ? { 'Authorization': `Bearer ${API_KEY}` } : {};
+// Downstream: the local MCP client talking to us over stdin/stdout.
+const downstream = new StdioServerTransport();
 
-// SSE Verbindung zum Server
-const eventSource = new EventSource(SSE_URL, { headers });
+let shuttingDown = false;
+async function shutdown(code) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  await Promise.allSettled([upstream.close(), downstream.close()]);
+  process.exit(code);
+}
 
-// Stdin von Claude Desktop lesen
-process.stdin.setEncoding('utf8');
-let buffer = '';
-
-eventSource.onopen = () => {
-  console.error('✓ Connected to MCP server:', SERVER_URL);
+downstream.onmessage = message => {
+  upstream.send(message).catch(error => console.error('Failed to forward message to server:', error.message));
 };
-
-eventSource.onerror = (error) => {
-  console.error('SSE Error:', error);
-  process.exit(1);
+upstream.onmessage = message => {
+  downstream.send(message).catch(error => console.error('Failed to forward message to client:', error.message));
 };
+upstream.onerror = error => console.error('Server connection error:', error.message);
+upstream.onclose = () => shutdown(0);
 
-eventSource.onmessage = (event) => {
-  // Nachricht vom Server -> an stdout (zu Claude Desktop)
-  console.log(event.data);
-};
+process.stdin.on('end', () => shutdown(0));
+process.on('SIGINT', () => shutdown(0));
+process.on('SIGTERM', () => shutdown(0));
 
-// Stdin von Claude Desktop -> an Server via POST
-process.stdin.on('data', async (chunk) => {
-  buffer += chunk;
-
-  // JSON-RPC Messages sind line-delimited
-  const lines = buffer.split('\n');
-  buffer = lines.pop() || '';
-
-  for (const line of lines) {
-    if (line.trim()) {
-      try {
-        // Sende an Server
-        const response = await fetch(MESSAGE_URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...headers
-          },
-          body: line
-        });
-
-        if (!response.ok) {
-          console.error('Server error:', response.status, response.statusText);
-        }
-      } catch (error) {
-        console.error('Send error:', error);
-      }
-    }
-  }
-});
-
-process.stdin.on('end', () => {
-  eventSource.close();
-  process.exit(0);
-});
-
-process.on('SIGINT', () => {
-  eventSource.close();
-  process.exit(0);
-});
-
-process.on('SIGTERM', () => {
-  eventSource.close();
-  process.exit(0);
-});
+try {
+  // Connect upstream first so no message from the client arrives before we can forward it
+  await upstream.start();
+  await downstream.start();
+  console.error(`✓ Connected to MCP server: ${serverUrl}`);
+} catch (error) {
+  console.error('Could not connect to MCP server:', error.message);
+  await shutdown(1);
+}

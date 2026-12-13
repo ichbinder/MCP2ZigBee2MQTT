@@ -1,12 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { startBroker, type TestBroker } from './helpers/broker.js';
 import { coordinator, lightDevice, makeTempDir, plugDevice } from './helpers/fixtures.js';
 import { freePort, startServer, waitForOutput, type ServerProcess } from './helpers/server-process.js';
 
 const API_KEY = 'e2e-test-key-0123456789';
+const HTTP_CLIENT = fileURLToPath(new URL('../http-client.js', import.meta.url));
 
 /** SSE transport options that send the given Authorization header on GET /sse and POST /messages. */
 function authOptions(authorization: string) {
@@ -23,8 +27,9 @@ describe('HTTP/SSE mode (end-to-end)', () => {
   describe('startup', () => {
     it('refuses to start without API_KEY', async () => {
       const tmp = makeTempDir();
+      let server: ServerProcess | undefined;
       try {
-        const server = startServer({
+        server = startServer({
           TRANSPORT_MODE: 'http',
           HTTP_PORT: String(await freePort()),
           DB_PATH: join(tmp.dir, 'db.sqlite'),
@@ -33,6 +38,34 @@ describe('HTTP/SSE mode (end-to-end)', () => {
         expect(await server.exited).toBe(1);
         expect(server.output()).toContain('API_KEY must be set when TRANSPORT_MODE=http');
       } finally {
+        await server?.stop();
+        tmp.cleanup();
+      }
+    });
+
+    it('exits with an error when the HTTP port is already in use', async () => {
+      const tmp = makeTempDir();
+      const broker = await startBroker();
+      const port = await freePort();
+      // Occupy the port the same way Express binds it (all interfaces)
+      const blocker = createServer();
+      await new Promise<void>(resolve => blocker.listen(port, resolve));
+      let server: ServerProcess | undefined;
+      try {
+        server = startServer({
+          TRANSPORT_MODE: 'http',
+          HTTP_PORT: String(port),
+          API_KEY,
+          DB_PATH: join(tmp.dir, 'db.sqlite'),
+          MQTT_BROKER_URL: broker.url,
+        });
+        expect(await server.exited).toBe(1);
+        expect(server.output()).toContain('EADDRINUSE');
+        expect(server.output()).not.toContain('HTTP Server listening');
+      } finally {
+        await server?.stop();
+        await new Promise<void>(resolve => blocker.close(() => resolve()));
+        await broker.close();
         tmp.cleanup();
       }
     });
@@ -148,6 +181,35 @@ describe('HTTP/SSE mode (end-to-end)', () => {
       await vi.waitFor(() =>
         expect(broker.received).toContainEqual({ topic: 'zigbee2mqtt/coffee_plug/set', payload: '{"state":"ON"}' })
       );
+    });
+
+    it('http-client.js bridges a stdio MCP client to the HTTP server', async () => {
+      const client = new Client({ name: 'bridge-test', version: '1.0.0' });
+      await client.connect(
+        new StdioClientTransport({
+          command: process.execPath,
+          args: [HTTP_CLIENT],
+          env: { MCP_SERVER_URL: baseUrl, MCP_API_KEY: API_KEY },
+          stderr: 'pipe',
+        })
+      );
+      clients.push(client);
+
+      const result = await client.callTool({ name: 'list_devices', arguments: {} });
+      const devices = JSON.parse((result.content as Array<{ text: string }>)[0].text);
+      expect(devices.map((d: any) => d.friendly_name)).toEqual(['coffee_plug', 'living_room_light']);
+    });
+
+    it('http-client.js fails cleanly with a wrong API key', async () => {
+      const client = new Client({ name: 'bridge-wrong-key', version: '1.0.0' });
+      const transport = new StdioClientTransport({
+        command: process.execPath,
+        args: [HTTP_CLIENT],
+        env: { MCP_SERVER_URL: baseUrl, MCP_API_KEY: 'wrong' },
+        stderr: 'pipe',
+      });
+      await expect(client.connect(transport)).rejects.toThrow();
+      await client.close();
     });
 
     it('is still running after all of the above', () => {

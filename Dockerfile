@@ -1,7 +1,4 @@
-FROM node:20-alpine
-
-# Install build dependencies for better-sqlite3
-RUN apk add --no-cache python3 make g++
+FROM node:26-alpine
 
 WORKDIR /app
 
@@ -9,8 +6,10 @@ WORKDIR /app
 COPY package*.json ./
 COPY tsconfig.json ./
 
-# Install dependencies
-RUN npm ci
+# Install dependencies. --ignore-scripts: no install scripts are needed, and it stops npm from
+# compiling better-sqlite3 from source - it ships prebuilt binaries for Alpine (linuxmusl) that
+# are loaded at runtime, so no compiler toolchain is required in the image.
+RUN npm ci --ignore-scripts
 
 # Copy source code
 COPY src ./src
