@@ -22,30 +22,45 @@ export async function freePort(): Promise<number> {
 
 export interface ServerProcess {
   child: ChildProcess;
-  /** Everything the server wrote to stderr so far (logs). */
+  /** Everything the server wrote to stderr and stdout so far (logs). */
   output(): string;
+  /** Everything the server wrote to stdout so far (MCP messages in stdio mode). */
+  stdout(): string;
   /** Resolves with the exit code once the process has exited. */
   exited: Promise<number | null>;
   stop(): Promise<void>;
 }
 
+export interface StartServerOptions {
+  /**
+   * 'ignore' (default) connects stdin to /dev/null, like `docker run -d` without `-i`.
+   * 'pipe' gives the test a writable `child.stdin`, like an MCP client in stdio mode.
+   */
+  stdin?: 'ignore' | 'pipe';
+}
+
 /** Starts the built server (dist/index.js) with the given environment variables. */
-export function startServer(env: Record<string, string>): ServerProcess {
+export function startServer(env: Record<string, string>, options: StartServerOptions = {}): ServerProcess {
   assertBuilt();
   const child = spawn(process.execPath, [SERVER_ENTRY], {
     env: { PATH: process.env.PATH ?? '', LOG_LEVEL: 'info', ...env },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: [options.stdin ?? 'ignore', 'pipe', 'pipe'],
   });
 
   let stderr = '';
+  let stdout = '';
   child.stderr!.on('data', chunk => (stderr += chunk.toString()));
-  child.stdout!.on('data', chunk => (stderr += chunk.toString()));
+  child.stdout!.on('data', chunk => {
+    stdout += chunk.toString();
+    stderr += chunk.toString();
+  });
 
   const exited = new Promise<number | null>(resolve => child.on('exit', code => resolve(code)));
 
   return {
     child,
     output: () => stderr,
+    stdout: () => stdout,
     exited,
     async stop() {
       if (child.exitCode === null && child.signalCode === null) {
@@ -69,5 +84,16 @@ export async function waitForOutput(server: ServerProcess, text: string, timeout
       throw new Error(`Timed out waiting for "${text}". Output so far:\n${server.output()}`);
     }
     await new Promise(resolve => setTimeout(resolve, 50));
+  }
+}
+
+/** Resolves with the exit code, or with 'timeout' if the process is still running after `timeoutMs`. */
+export async function exitWithin(server: ServerProcess, timeoutMs: number): Promise<number | null | 'timeout'> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<'timeout'>(resolve => (timer = setTimeout(() => resolve('timeout'), timeoutMs)));
+  try {
+    return await Promise.race([server.exited, timeout]);
+  } finally {
+    clearTimeout(timer);
   }
 }
