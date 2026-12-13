@@ -5,6 +5,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import express from 'express';
 import cors from 'cors';
+import { timingSafeEqual } from 'node:crypto';
 import { logger } from './logger.js';
 
 // Load environment variables
@@ -19,6 +20,20 @@ const dbPath = process.env.DB_PATH || './zigbee2mqtt.db';
 const transportMode = process.env.TRANSPORT_MODE || 'stdio'; // 'stdio' or 'http'
 const httpPort = parseInt(process.env.HTTP_PORT || '3235');
 const apiKey = process.env.API_KEY || undefined;
+
+// Accepts "Authorization: Bearer <key>" (or the bare key) and compares in constant time.
+function isAuthorized(req: express.Request): boolean {
+  if (!apiKey) {
+    return false;
+  }
+  const header = req.headers['authorization'];
+  if (typeof header !== 'string') {
+    return false;
+  }
+  const provided = Buffer.from(header.replace(/^Bearer\s+/i, ''));
+  const expected = Buffer.from(apiKey);
+  return provided.length === expected.length && timingSafeEqual(provided, expected);
+}
 
 async function startStdioMode(db: ZigbeeDatabase, mqtt: MqttListener) {
   logger.debug('Starting in STDIO mode...');
@@ -35,7 +50,9 @@ async function startHttpMode(db: ZigbeeDatabase, mqtt: MqttListener) {
   app.use(cors());
   app.use(express.json());
 
-  const mcpServer = new ZigbeeMcpServer(db, mqtt, config.baseTopic);
+  // Active SSE transports keyed by sessionId. We need to look up the
+  // right transport when POST /messages comes in for an existing session.
+  const transports = new Map<string, SSEServerTransport>();
 
   // Health check endpoint
   app.get('/health', (req, res) => {
@@ -49,33 +66,60 @@ async function startHttpMode(db: ZigbeeDatabase, mqtt: MqttListener) {
 
   // MCP SSE endpoint
   app.get('/sse', async (req, res) => {
-    // Optional API key authentication
-    if (apiKey) {
-      const providedKey = req.headers['authorization']?.replace('Bearer ', '');
-      if (providedKey !== apiKey) {
-        res.status(401).json({ error: 'Unauthorized' });
-        return;
-      }
+    if (!isAuthorized(req)) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
     }
 
     logger.info('New SSE connection from:', req.ip);
     const transport = new SSEServerTransport('/messages', res);
-    await mcpServer.connect(transport);
+    transports.set(transport.sessionId, transport);
+    res.on('close', () => {
+      transports.delete(transport.sessionId);
+    });
+
+    // The MCP SDK allows only one transport per server instance, so every
+    // SSE session gets its own (lightweight) server sharing db and mqtt.
+    // A shared instance made a second concurrent client crash the process.
+    const sessionServer = new ZigbeeMcpServer(db, mqtt, config.baseTopic);
+    try {
+      await sessionServer.connect(transport);
+    } catch (error) {
+      logger.error('Failed to start SSE session:', error);
+      transports.delete(transport.sessionId);
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Failed to start SSE session' });
+      } else {
+        res.end();
+      }
+    }
   });
 
   // MCP message endpoint (for POST requests from SSE)
   app.post('/messages', async (req, res) => {
-    // Optional API key authentication
-    if (apiKey) {
-      const providedKey = req.headers['authorization']?.replace('Bearer ', '');
-      if (providedKey !== apiKey) {
-        res.status(401).json({ error: 'Unauthorized' });
-        return;
-      }
+    if (!isAuthorized(req)) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
     }
 
-    // This is handled by the SSE transport
-    res.status(200).end();
+    // Dispatch the POST body to the matching SSE transport. The third
+    // argument tells the SDK to use the already-parsed body instead of
+    // re-reading the request stream, which has already been consumed by
+    // express.json() above.
+    const sessionId = req.query.sessionId as string;
+    const transport = transports.get(sessionId);
+    if (!transport) {
+      res.status(400).json({ error: 'No transport found for sessionId' });
+      return;
+    }
+    try {
+      await transport.handlePostMessage(req, res, req.body);
+    } catch (error) {
+      logger.error('Error handling MCP message:', error);
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Internal server error' });
+      }
+    }
   });
 
   await new Promise<void>((resolve) => {
@@ -97,6 +141,12 @@ async function main() {
   logger.debug(`Database: ${dbPath}`);
   logger.debug(`MQTT Broker: ${config.brokerUrl}`);
   logger.debug(`Base Topic: ${config.baseTopic}`);
+
+  // HTTP mode exposes device control over the network, so it requires an API key.
+  if (transportMode === 'http' && !apiKey) {
+    logger.error('API_KEY must be set when TRANSPORT_MODE=http (e.g. generate one with: openssl rand -hex 32)');
+    process.exit(1);
+  }
 
   // Initialize database
   const db = new ZigbeeDatabase(dbPath);

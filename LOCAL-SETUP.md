@@ -252,6 +252,7 @@ If you still want HTTP health check:
 ```env
 TRANSPORT_MODE=http
 HTTP_PORT=3235
+API_KEY=your-generated-api-key  # required in HTTP mode
 ```
 
 **Restart container:**

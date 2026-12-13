@@ -14,7 +14,7 @@ services:
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - TRANSPORT_MODE=http
       - HTTP_PORT=${HTTP_PORT:-3235}
-      - API_KEY=${API_KEY:-}
+      - API_KEY=${API_KEY:?API_KEY must be set in .env for HTTP mode (e.g. openssl rand -hex 32)}
     ports:
       - "${HTTP_PORT:-3235}:${HTTP_PORT:-3235}"
     volumes:
