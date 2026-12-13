@@ -262,6 +262,41 @@ describe('ZigbeeDatabase schema migration', () => {
     reopened.close();
   });
 
+  it('uses WAL mode and a generous busy timeout for shared access (#9)', () => {
+    const path = join(tmp.dir, 'wal.db');
+    const db = new ZigbeeDatabase(path);
+
+    const other = new Database(path);
+    expect(other.pragma('journal_mode', { simple: true })).toBe('wal');
+    other.close();
+
+    // White-box check: the connection waits up to 15s for locks held by other processes
+    expect((db as any).db.pragma('busy_timeout', { simple: true })).toBe(15_000);
+    db.close();
+  });
+
+  it('can write while another connection holds an open read transaction (#9)', () => {
+    const path = join(tmp.dir, 'concurrent.db');
+    const db = new ZigbeeDatabase(path);
+    db.upsertDevice(lamp);
+
+    // Simulates a second process (e.g. `docker exec`) reading the same file
+    const reader = new Database(path);
+    reader.exec('BEGIN');
+    expect((reader.prepare('SELECT COUNT(*) AS c FROM devices').get() as { c: number }).c).toBe(1);
+
+    // Without WAL this write would need an exclusive lock and fail with SQLITE_BUSY
+    expect(() => db.upsertDevice(plug)).not.toThrow();
+
+    // The reader keeps its consistent snapshot until it finishes
+    expect((reader.prepare('SELECT COUNT(*) AS c FROM devices').get() as { c: number }).c).toBe(1);
+    reader.exec('COMMIT');
+    reader.close();
+
+    expect(db.getAllDevices()).toHaveLength(2);
+    db.close();
+  });
+
   it('persists data across restarts', () => {
     const path = join(tmp.dir, 'persist.db');
     const db = new ZigbeeDatabase(path);
