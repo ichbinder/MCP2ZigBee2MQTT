@@ -4,6 +4,9 @@
   "description": "MCP Server for ZigBee2MQTT - Smart device discovery and control",
   "main": "dist/index.js",
   "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",

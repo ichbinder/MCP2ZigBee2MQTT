@@ -1,7 +1,6 @@
-FROM node:20-alpine
+FROM node:26-alpine
 
-# Install build dependencies for better-sqlite3
-RUN apk add --no-cache python3 make g++
+# No compiler toolchain needed: better-sqlite3 ships prebuilt binaries for Alpine (linuxmusl)
 
 WORKDIR /app
 

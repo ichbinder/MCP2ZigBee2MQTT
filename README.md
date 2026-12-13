@@ -39,7 +39,7 @@ This MCP server connects to your MQTT broker and automatically analyzes all ZigB
 
 ## Prerequisites
 
-- Node.js 20+ or Docker
+- Node.js 22.12+ (Node.js 26 LTS recommended) or Docker
 - Running ZigBee2MQTT installation
 - MQTT Broker (e.g., Mosquitto)
 
@@ -85,7 +85,7 @@ This MCP server connects to your MQTT broker and automatically analyzes all ZigB
 
    For `wss://`, the current implementation keeps Node.js default TLS verification enabled (`rejectUnauthorized: true`): both the certificate chain and hostname are checked against the Node.js trust store. A certificate issued by a private CA is rejected until that CA is trusted.
 
-   To trust a private CA, extend the Node.js trust store before the process starts with [`NODE_EXTRA_CA_CERTS`](https://nodejs.org/docs/latest-v20.x/api/cli.html#node_extra_ca_certsfile), pointing to a PEM file. Node.js reads this variable only at process startup. With Docker, mount the PEM file and pass the variable to the container, for example:
+   To trust a private CA, extend the Node.js trust store before the process starts with [`NODE_EXTRA_CA_CERTS`](https://nodejs.org/docs/latest-v26.x/api/cli.html#node_extra_ca_certsfile), pointing to a PEM file. Node.js reads this variable only at process startup. With Docker, mount the PEM file and pass the variable to the container, for example:
 
    ```yaml
    # docker-compose.override.yml
@@ -475,7 +475,7 @@ test/
 
 ### Tests
 
-Tests use [Vitest](https://vitest.dev/) and require **Node.js 22.12 or newer**. They need no external services: an in-process MQTT broker ([Aedes](https://github.com/moscajs/aedes)) bound to `127.0.0.1` stands in for Zigbee2MQTT.
+Tests use [Vitest](https://vitest.dev/) and run on every supported Node.js version (22.12+). They need no external services: an in-process MQTT broker ([Aedes](https://github.com/moscajs/aedes)) bound to `127.0.0.1` stands in for Zigbee2MQTT.
 
 ```bash
 npm test            # builds the project, then runs all tests once
