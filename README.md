@@ -2,7 +2,7 @@
 
 **English** | [Deutsch](README.de.md)
 
-[![CI](https://github.com/ichbinder/MCP2ZigBee2MQTT/actions/workflows/ci.yml/badge.svg)](https://github.com/ichbinder/MCP2ZigBee2MQTT/actions/workflows/ci.yml)
+[![CI](https://github.com/ichbinder/MCP2ZigBee2MQTT/actions/workflows/ci.yml/badge.svg)](https://github.com/ichbinder/MCP2ZigBee2MQTT/actions/workflows/ci.yml) [![npm](https://img.shields.io/npm/v/mcp2zigbee2mqtt?logo=npm)](https://www.npmjs.com/package/mcp2zigbee2mqtt) [![Docker image](https://img.shields.io/github/v/release/ichbinder/MCP2ZigBee2MQTT?label=docker&logo=docker&logoColor=white)](https://github.com/ichbinder/MCP2ZigBee2MQTT/pkgs/container/mcp2zigbee2mqtt) [![Node.js](https://img.shields.io/node/v/mcp2zigbee2mqtt?logo=nodedotjs&logoColor=white)](https://nodejs.org) [![License: MIT](https://img.shields.io/github/license/ichbinder/MCP2ZigBee2MQTT)](LICENSE)
 
 An [MCP](https://modelcontextprotocol.io) server that lets AI assistants find and control your Zigbee devices through [Zigbee2MQTT](https://www.zigbee2mqtt.io).
 
