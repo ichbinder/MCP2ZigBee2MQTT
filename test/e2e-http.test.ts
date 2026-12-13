@@ -1,13 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { startBroker, type TestBroker } from './helpers/broker.js';
 import { coordinator, lightDevice, makeTempDir, plugDevice } from './helpers/fixtures.js';
 import { freePort, startServer, waitForOutput, type ServerProcess } from './helpers/server-process.js';
 
 const API_KEY = 'e2e-test-key-0123456789';
+const HTTP_CLIENT = fileURLToPath(new URL('../http-client.js', import.meta.url));
 
 /** SSE transport options that send the given Authorization header on GET /sse and POST /messages. */
 function authOptions(authorization: string) {
@@ -178,6 +181,35 @@ describe('HTTP/SSE mode (end-to-end)', () => {
       await vi.waitFor(() =>
         expect(broker.received).toContainEqual({ topic: 'zigbee2mqtt/coffee_plug/set', payload: '{"state":"ON"}' })
       );
+    });
+
+    it('http-client.js bridges a stdio MCP client to the HTTP server', async () => {
+      const client = new Client({ name: 'bridge-test', version: '1.0.0' });
+      await client.connect(
+        new StdioClientTransport({
+          command: process.execPath,
+          args: [HTTP_CLIENT],
+          env: { MCP_SERVER_URL: baseUrl, MCP_API_KEY: API_KEY },
+          stderr: 'pipe',
+        })
+      );
+      clients.push(client);
+
+      const result = await client.callTool({ name: 'list_devices', arguments: {} });
+      const devices = JSON.parse((result.content as Array<{ text: string }>)[0].text);
+      expect(devices.map((d: any) => d.friendly_name)).toEqual(['coffee_plug', 'living_room_light']);
+    });
+
+    it('http-client.js fails cleanly with a wrong API key', async () => {
+      const client = new Client({ name: 'bridge-wrong-key', version: '1.0.0' });
+      const transport = new StdioClientTransport({
+        command: process.execPath,
+        args: [HTTP_CLIENT],
+        env: { MCP_SERVER_URL: baseUrl, MCP_API_KEY: 'wrong' },
+        stderr: 'pipe',
+      });
+      await expect(client.connect(transport)).rejects.toThrow();
+      await client.close();
     });
 
     it('is still running after all of the above', () => {
