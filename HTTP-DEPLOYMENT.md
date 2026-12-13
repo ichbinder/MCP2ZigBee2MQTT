@@ -11,10 +11,11 @@ This guide shows how to run the ZigBee2MQTT MCP Server in **HTTP mode** on a ser
 │  Server (192.168.1.100)                                 │
 │  ┌───────────────────────────────────────────────────┐  │
 │  │  Docker Container                                 │  │
-│  │  - HTTP Server on port 3235                      │  │
-│  │  - /sse endpoint for MCP                         │  │
-│  │  - /health for status                            │  │
-│  │  - NO API Key (local network)                    │  │
+│  │  - HTTP Server on port 3235                       │  │
+│  │  - /mcp endpoint for MCP (Streamable HTTP)        │  │
+│  │  - /sse legacy endpoint for older clients         │  │
+│  │  - /health for status                             │  │
+│  │  - API key required                               │  │
 │  └───────────────────────────────────────────────────┘  │
 └─────────────────┬───────────────────────────────────────┘
                   │
@@ -26,7 +27,7 @@ This guide shows how to run the ZigBee2MQTT MCP Server in **HTTP mode** on a ser
 │  ┌───────────────────────────────────────────────────┐  │
 │  │  Claude Desktop                                   │  │
 │  │  └─ mcp-remote                                    │  │
-│  │     └─ http://192.168.1.100:3235/sse              │  │
+│  │     └─ http://192.168.1.100:3235/mcp              │  │
 │  └───────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────┘
 ```
@@ -111,7 +112,8 @@ docker compose -f docker-compose-remote.yml logs -f
 ✓ Ready: XX devices, XXX fields, XXX capabilities
 ✓ HTTP Server listening on port 3235
   - Health: http://localhost:3235/health
-  - MCP SSE: http://localhost:3235/sse
+  - MCP (Streamable HTTP): http://localhost:3235/mcp
+  - MCP (legacy SSE): http://localhost:3235/sse
 ```
 
 ### 4. Open Firewall Port (if needed)
@@ -170,7 +172,7 @@ curl http://192.168.1.100:3235/health
       "args": [
         "-y",
         "mcp-remote",
-        "http://192.168.1.100:3235/sse",
+        "http://192.168.1.100:3235/mcp",
         "--header",
         "Authorization: Bearer ${API_KEY}"
       ],
@@ -186,6 +188,7 @@ curl http://192.168.1.100:3235/health
 - Replace `192.168.1.100` with your server IP
 - Port `3235` or whatever you set in `.env`
 - Set `API_KEY` in `env` to the same value as in the server's `.env`
+- `/mcp` is the Streamable HTTP endpoint (current MCP standard). Clients that only support the older HTTP+SSE transport can use `/sse` instead
 - On Windows (Claude Desktop/Cursor), spaces inside `args` can get mangled: use `"Authorization:${AUTH_HEADER}"` with `"AUTH_HEADER": "Bearer your-api-key"` instead
 
 ### 2. Restart Claude Desktop
@@ -260,7 +263,7 @@ docker compose -f docker-compose-remote.yml up -d
       "args": [
         "-y",
         "mcp-remote",
-        "http://192.168.1.100/sse",
+        "http://192.168.1.100/mcp",
         "--header",
         "Authorization: Bearer ${API_KEY}"
       ],
@@ -360,7 +363,7 @@ cat ~/Library/Application\ Support/Claude/claude_desktop_config.json
 **4. Test mcp-remote manually:**
 
 ```bash
-npx -y mcp-remote http://192.168.1.100:3235/sse --header "Authorization: Bearer your-api-key"
+npx -y mcp-remote http://192.168.1.100:3235/mcp --header "Authorization: Bearer your-api-key"
 # Should connect and wait for input
 ```
 
@@ -446,7 +449,7 @@ curl http://localhost:3235/health
   "mcpServers": {
     "zigbee2mqtt": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "http://192.168.1.100:3235/sse",
+      "args": ["-y", "mcp-remote", "http://192.168.1.100:3235/mcp",
                "--header", "Authorization: Bearer ${API_KEY}"],
       "env": { "API_KEY": "your-api-key-from-env" }
     }

@@ -9,7 +9,9 @@ A Model Context Protocol (MCP) server for ZigBee2MQTT that provides intelligent 
 ## Deployment Options
 
 - **Local (stdio)**: Container runs on your Mac, accessed via stdio
-- **Remote (HTTP/SSE)**: Container runs on server, accessed via HTTP → **[REMOTE-SETUP.md](REMOTE-SETUP.md)**
+- **Remote (HTTP)**: Container runs on server, accessed via HTTP → **[REMOTE-SETUP.md](REMOTE-SETUP.md)**
+  - `/mcp`: Streamable HTTP (current MCP standard, recommended)
+  - `/sse`: legacy HTTP+SSE transport for older clients
 
 ## Overview
 
@@ -21,8 +23,8 @@ This MCP server connects to your MQTT broker and automatically analyzes all ZigB
 - **💾 Compact Data Storage**: Stores only metadata and schemas, not complete message history
 - **📚 Zigbee2MQTT Documentation**: Direct access to official device documentation
 - **🐳 Docker-Ready**: Easy deployment with Docker Compose
-- **🌐 Remote-Capable**: Runs on server, access via HTTP/SSE from anywhere
-- **🔒 Security**: Optional API key authentication
+- **🌐 Remote-Capable**: Runs on server, access via Streamable HTTP (or legacy SSE) from anywhere
+- **🔒 Security**: API key authentication (required in HTTP mode)
 - **🔌 Retained Messages**: Uses MQTT retained messages for instant access to device information
 - **🏠 Home Automation**: Perfect for n8n, Home Assistant and other automation tools
 
@@ -461,6 +463,7 @@ npm run dev
 ```
 src/
 ├── index.ts              # Main entry point
+├── http-server.ts        # HTTP mode: Streamable HTTP (/mcp), legacy SSE (/sse), /health
 ├── types.ts              # TypeScript definitions
 ├── database.ts           # SQLite database logic
 ├── mqtt-listener.ts      # MQTT client & message handler
@@ -470,7 +473,7 @@ src/
 test/
 ├── helpers/              # In-process MQTT broker, device fixtures, server process helpers
 ├── *.test.ts             # Unit/integration tests (database, discovery, MQTT, MCP tools)
-└── e2e-*.test.ts         # End-to-end tests that start the built server (HTTP/SSE and stdio)
+└── e2e-*.test.ts         # End-to-end tests that start the built server (HTTP and stdio)
 ```
 
 ### Tests
