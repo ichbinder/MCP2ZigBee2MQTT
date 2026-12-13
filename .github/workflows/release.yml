@@ -1,0 +1,125 @@
+name: Release
+
+# Pushing a tag like v0.2.0 publishes that version:
+# - Docker image ghcr.io/ichbinder/mcp2zigbee2mqtt (linux/amd64 + linux/arm64), tags 0.2.0, 0.2, latest
+# - npm package mcp2zigbee2mqtt, if the repository variable NPM_PUBLISH is "true"
+# - GitHub release with the notes from the matching section in CHANGELOG.md
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Check version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tag matches package.json and CHANGELOG.md
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          package_version=$(node -p 'require("./package.json").version')
+          if [ "$package_version" != "$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $package_version"
+            exit 1
+          fi
+          if ! grep -q "^## \[$version\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no section for $version"
+            exit 1
+          fi
+
+  docker:
+    name: Docker image
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      # Only the last step of the runtime image runs under emulation; the build stage runs natively
+      - uses: docker/setup-qemu-action@v4
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/ichbinder/mcp2zigbee2mqtt
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=release
+          cache-to: type=gha,scope=release,mode=max
+
+  npm:
+    name: npm package
+    needs: verify
+    # One-time setup:
+    # 1. Authentication: either store a granular npm access token as secret NPM_TOKEN, or configure
+    #    trusted publishing on npmjs.com (package settings > Trusted publisher > GitHub Actions,
+    #    workflow file release.yml). Trusted publishing can only be configured once the package exists.
+    # 2. Enable this job: gh variable set NPM_PUBLISH --body true
+    if: vars.NPM_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing and provenance
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+
+      - run: npm ci
+
+      - run: npm test
+
+      # Uses trusted publishing (OIDC) when it is configured for the package on npmjs.com, otherwise the
+      # NPM_TOKEN secret. prepack builds dist/ before packing.
+      - run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  release:
+    name: GitHub release
+    needs: docker
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create release from CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # Everything between "## [<version>]" and the next "## [" heading
+          awk -v heading="## [$version]" '
+            /^## \[/ { printing = (index($0, heading) == 1); next }
+            printing
+          ' CHANGELOG.md > release-notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file release-notes.md
