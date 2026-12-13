@@ -1,6 +1,6 @@
 {
   "name": "mcp2zigbee2mqtt",
-  "version": "2.0.0",
+  "version": "1.0.0",
   "description": "MCP server for Zigbee2MQTT: device discovery and control for AI assistants",
   "type": "module",
   "main": "dist/index.js",

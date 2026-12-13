@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [2.0.0] - 2026-12-13
+Changes that are not released yet go under `Unreleased`. The [release workflow](.github/workflows/release.yml) turns that section into the notes of the next version.
+
+## [Unreleased]
 
 The first release with a ready-made Docker image and an npm package. It also brings the current MCP transport (Streamable HTTP), many fixes from the community, a test suite and much shorter documentation.
 
@@ -62,4 +64,4 @@ Thanks to @javiernaval, @stackdiver, @Zuz666, @hostrup, @paulomac1000, @bkww and
 
 First version, without a tagged release: MCP server with device discovery via MQTT, a SQLite cache, stdio and HTTP+SSE transports, and a Docker setup.
 
-[2.0.0]: https://github.com/ichbinder/MCP2ZigBee2MQTT/releases/tag/v2.0.0
+[Unreleased]: https://github.com/ichbinder/MCP2ZigBee2MQTT/commits/main
