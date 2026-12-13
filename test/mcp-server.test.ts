@@ -6,6 +6,7 @@ import { SchemaDiscovery } from '../src/schema-discovery.js';
 import { ZigbeeMcpServer } from '../src/mcp-server.js';
 import type { MqttListener } from '../src/mqtt-listener.js';
 import { lightDevice, plugDevice, sensorDevice } from './helpers/fixtures.js';
+import pkg from '../package.json' with { type: 'json' };
 
 const EXPECTED_TOOLS = [
   'list_devices',
@@ -63,7 +64,7 @@ describe('ZigbeeMcpServer tools', () => {
   });
 
   it('identifies itself during initialize', () => {
-    expect(client.getServerVersion()).toMatchObject({ name: 'zigbee2mqtt-mcp' });
+    expect(client.getServerVersion()).toMatchObject({ name: 'zigbee2mqtt-mcp', version: pkg.version });
     expect(client.getServerCapabilities()?.tools).toBeDefined();
   });
 

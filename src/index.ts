@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { ZigbeeDatabase } from './database.js';
 import { MqttListener, MqttConfig } from './mqtt-listener.js';
 import { ZigbeeMcpServer } from './mcp-server.js';

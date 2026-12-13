@@ -1,9 +1,19 @@
 {
-  "name": "zigbee2mqtt-mcp-server",
-  "version": "1.0.0",
-  "description": "MCP Server for ZigBee2MQTT - Smart device discovery and control",
-  "main": "dist/index.js",
+  "name": "mcp2zigbee2mqtt",
+  "version": "0.2.0",
+  "description": "MCP server for Zigbee2MQTT: device discovery and control for AI assistants",
   "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "mcp2zigbee2mqtt": "dist/index.js"
+  },
+  "files": [
+    "dist/**/*.js",
+    "README.md",
+    "README.de.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
   "engines": {
     "node": ">=22.12"
   },
@@ -13,14 +23,24 @@
     "dev": "tsc && node dist/index.js",
     "watch": "tsc --watch",
     "test": "npm run build && vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "prepack": "npm run build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ichbinder/MCP2ZigBee2MQTT.git"
+  },
+  "homepage": "https://github.com/ichbinder/MCP2ZigBee2MQTT#readme",
+  "bugs": {
+    "url": "https://github.com/ichbinder/MCP2ZigBee2MQTT/issues"
   },
   "keywords": [
     "mcp",
     "zigbee",
     "mqtt",
     "home-automation",
-    "zigbee2mqtt"
+    "zigbee2mqtt",
+    "model-context-protocol"
   ],
   "author": "",
   "license": "MIT",
