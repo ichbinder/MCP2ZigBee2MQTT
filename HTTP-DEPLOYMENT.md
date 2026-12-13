@@ -4,7 +4,7 @@
 
 This guide shows how to run the ZigBee2MQTT MCP Server in **HTTP mode** on a server and access it via **HTTP/SSE** (without SSH!) from your Mac.
 
-**Perfect for local network - no API key needed!**
+**For the local network. The API key is required in HTTP mode.**
 
 ```
 ┌─────────────────────────────────────────────────────────┐
@@ -173,6 +173,7 @@ curl http://192.168.1.100:3235/health
         "-y",
         "mcp-remote",
         "http://192.168.1.100:3235/mcp",
+        "--allow-http",
         "--header",
         "Authorization: Bearer ${API_KEY}"
       ],
@@ -188,6 +189,7 @@ curl http://192.168.1.100:3235/health
 - Replace `192.168.1.100` with your server IP
 - Port `3235` or whatever you set in `.env`
 - Set `API_KEY` in `env` to the same value as in the server's `.env`
+- `--allow-http` is required because `mcp-remote` otherwise only accepts `https://` URLs (or `http://localhost`)
 - `/mcp` is the Streamable HTTP endpoint (current MCP standard). Clients that only support the older HTTP+SSE transport can use `/sse` instead
 - On Windows (Claude Desktop/Cursor), spaces inside `args` can get mangled: use `"Authorization:${AUTH_HEADER}"` with `"AUTH_HEADER": "Bearer your-api-key"` instead
 
@@ -264,6 +266,7 @@ docker compose -f docker-compose-remote.yml up -d
         "-y",
         "mcp-remote",
         "http://192.168.1.100/mcp",
+        "--allow-http",
         "--header",
         "Authorization: Bearer ${API_KEY}"
       ],
@@ -363,7 +366,7 @@ cat ~/Library/Application\ Support/Claude/claude_desktop_config.json
 **4. Test mcp-remote manually:**
 
 ```bash
-npx -y mcp-remote http://192.168.1.100:3235/mcp --header "Authorization: Bearer your-api-key"
+npx -y mcp-remote http://192.168.1.100:3235/mcp --allow-http --header "Authorization: Bearer your-api-key"
 # Should connect and wait for input
 ```
 
@@ -449,7 +452,7 @@ curl http://localhost:3235/health
   "mcpServers": {
     "zigbee2mqtt": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "http://192.168.1.100:3235/mcp",
+      "args": ["-y", "mcp-remote", "http://192.168.1.100:3235/mcp", "--allow-http",
                "--header", "Authorization: Bearer ${API_KEY}"],
       "env": { "API_KEY": "your-api-key-from-env" }
     }
