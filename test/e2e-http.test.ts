@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { startBroker, type TestBroker } from './helpers/broker.js';
 import { coordinator, lightDevice, makeTempDir, plugDevice } from './helpers/fixtures.js';
 import { freePort, startServer, waitForOutput, type ServerProcess } from './helpers/server-process.js';
@@ -23,7 +24,7 @@ function authOptions(authorization: string) {
   };
 }
 
-describe('HTTP/SSE mode (end-to-end)', () => {
+describe('HTTP mode (end-to-end)', () => {
   describe('startup', () => {
     it('refuses to start without API_KEY', async () => {
       const tmp = makeTempDir();
@@ -84,6 +85,35 @@ describe('HTTP/SSE mode (end-to-end)', () => {
       clients.push(client);
       return client;
     }
+
+    async function connectStreamable(
+      name: string,
+      authorization = `Bearer ${API_KEY}`
+    ): Promise<{ client: Client; transport: StreamableHTTPClientTransport }> {
+      const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+        requestInit: { headers: { Authorization: authorization } },
+      });
+      const client = new Client({ name, version: '1.0.0' });
+      await client.connect(transport);
+      clients.push(client);
+      return { client, transport };
+    }
+
+    /** Raw POST /mcp with the headers a Streamable HTTP client sends. */
+    function postMcp(body: unknown, headers: Record<string, string> = {}) {
+      return fetch(`${baseUrl}/mcp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers },
+        body: JSON.stringify(body),
+      });
+    }
+
+    const initializeRequest = {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'raw', version: '1.0.0' } },
+    };
 
     beforeAll(async () => {
       tmp = makeTempDir();
@@ -181,6 +211,88 @@ describe('HTTP/SSE mode (end-to-end)', () => {
       await vi.waitFor(() =>
         expect(broker.received).toContainEqual({ topic: 'zigbee2mqtt/coffee_plug/set', payload: '{"state":"ON"}' })
       );
+    });
+
+    describe('Streamable HTTP (/mcp)', () => {
+      it('completes the MCP handshake and calls tools', async () => {
+        const { client, transport } = await connectStreamable('streamable');
+        expect(transport.sessionId).toMatch(/^[0-9a-f-]{36}$/);
+
+        const { tools } = await client.listTools();
+        expect(tools.length).toBe(11);
+
+        const result = await client.callTool({ name: 'list_devices', arguments: {} });
+        const devices = JSON.parse((result.content as Array<{ text: string }>)[0].text);
+        expect(devices.map((d: any) => d.friendly_name)).toEqual(['coffee_plug', 'living_room_light']);
+      });
+
+      it('requires the API key for POST, GET and DELETE', async () => {
+        expect((await postMcp(initializeRequest)).status).toBe(401);
+        expect((await postMcp(initializeRequest, { Authorization: 'Bearer wrong' })).status).toBe(401);
+        expect((await fetch(`${baseUrl}/mcp`, { headers: { Accept: 'text/event-stream' } })).status).toBe(401);
+        expect((await fetch(`${baseUrl}/mcp`, { method: 'DELETE' })).status).toBe(401);
+        await expect(connectStreamable('wrong-key', 'Bearer wrong')).rejects.toThrow();
+      });
+
+      it('rejects requests without a session that are not an initialize request', async () => {
+        const res = await postMcp({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { Authorization: `Bearer ${API_KEY}` });
+        expect(res.status).toBe(400);
+      });
+
+      it('returns 404 for unknown sessions', async () => {
+        const res = await postMcp(
+          { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+          { Authorization: `Bearer ${API_KEY}`, 'Mcp-Session-Id': 'does-not-exist' }
+        );
+        expect(res.status).toBe(404);
+      });
+
+      it('ends a session when the client terminates it', async () => {
+        const { transport } = await connectStreamable('terminating');
+        const sessionId = transport.sessionId!;
+        await transport.terminateSession();
+
+        const res = await postMcp(
+          { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+          { Authorization: `Bearer ${API_KEY}`, 'Mcp-Session-Id': sessionId }
+        );
+        expect(res.status).toBe(404);
+      });
+
+      it('exposes the session ID header to browser clients (CORS)', async () => {
+        const res = await postMcp(initializeRequest, {
+          Authorization: `Bearer ${API_KEY}`,
+          Origin: 'http://example.test',
+        });
+        expect(res.status).toBe(200);
+        expect(res.headers.get('mcp-session-id')).toBeTruthy();
+        expect(res.headers.get('access-control-expose-headers')?.toLowerCase()).toContain('mcp-session-id');
+        await res.text();
+      });
+
+      it('sends device commands to MQTT', async () => {
+        const { client } = await connectStreamable('streamable-commander');
+        await client.callTool({ name: 'send_command', arguments: { device: 'living_room_light', command: { brightness: 42 } } });
+
+        await vi.waitFor(() =>
+          expect(broker.received).toContainEqual({ topic: 'zigbee2mqtt/living_room_light/set', payload: '{"brightness":42}' })
+        );
+      });
+
+      it('serves Streamable HTTP and SSE clients at the same time', async () => {
+        const [streamA, streamB, sseA, sseB] = await Promise.all([
+          connectStreamable('mix-stream-a').then(c => c.client),
+          connectStreamable('mix-stream-b').then(c => c.client),
+          connectClient('mix-sse-a'),
+          connectClient('mix-sse-b'),
+        ]);
+        const results = await Promise.all(
+          [streamA, streamB, sseA, sseB].map(c => c.callTool({ name: 'get_stats', arguments: {} }))
+        );
+        for (const r of results) {
+          expect(JSON.parse((r.content as Array<{ text: string }>)[0].text).deviceCount).toBe(2);
+        }
+      });
     });
 
     it('http-client.js bridges a stdio MCP client to the HTTP server', async () => {
