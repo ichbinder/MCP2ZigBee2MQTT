@@ -80,8 +80,8 @@ TRANSPORT_MODE=http
 # Port (default: 3235, or 80 if you prefer)
 HTTP_PORT=3235
 
-# API Key (LEAVE EMPTY for local network!)
-API_KEY=
+# API Key (REQUIRED in HTTP mode, generate with: openssl rand -hex 32)
+API_KEY=your-generated-api-key
 
 # Log Level
 LOG_LEVEL=error
@@ -89,7 +89,7 @@ LOG_LEVEL=error
 
 **Important:**
 - `TRANSPORT_MODE=http` - Must be set to http!
-- `API_KEY=` - Leave empty = no authentication (OK in local network)
+- `API_KEY=...` - Required! The server refuses to start in HTTP mode without it. Generate one with `openssl rand -hex 32`
 - `HTTP_PORT=3235` - Or `80` if preferred
 
 ### 3. Start Container in HTTP Mode
@@ -170,8 +170,13 @@ curl http://192.168.1.100:3235/health
       "args": [
         "-y",
         "mcp-remote",
-        "http://192.168.1.100:3235/sse"
-      ]
+        "http://192.168.1.100:3235/sse",
+        "--header",
+        "Authorization: Bearer ${API_KEY}"
+      ],
+      "env": {
+        "API_KEY": "your-api-key-from-env"
+      }
     }
   }
 }
@@ -180,7 +185,8 @@ curl http://192.168.1.100:3235/health
 **Important:**
 - Replace `192.168.1.100` with your server IP
 - Port `3235` or whatever you set in `.env`
-- No API key needed (since empty in `.env`)
+- Set `API_KEY` in `env` to the same value as in the server's `.env`
+- On Windows (Claude Desktop/Cursor), spaces inside `args` can get mangled: use `"Authorization:${AUTH_HEADER}"` with `"AUTH_HEADER": "Bearer your-api-key"` instead
 
 ### 2. Restart Claude Desktop
 
@@ -254,8 +260,13 @@ docker compose -f docker-compose-remote.yml up -d
       "args": [
         "-y",
         "mcp-remote",
-        "http://192.168.1.100/sse"
-      ]
+        "http://192.168.1.100/sse",
+        "--header",
+        "Authorization: Bearer ${API_KEY}"
+      ],
+      "env": {
+        "API_KEY": "your-api-key-from-env"
+      }
     }
   }
 }
@@ -266,8 +277,7 @@ docker compose -f docker-compose-remote.yml up -d
 ## Benefits of This Solution
 
 ✅ **No SSH needed** - Direct HTTP connection
-✅ **No API key** - Not needed in local network
-✅ **Simpler** - Just IP and port
+✅ **Simple** - Just IP, port and API key
 ✅ **Faster** - Direct connection without SSH overhead
 ✅ **Runs 24/7** - Container continuously collects data
 ✅ **NAT protected** - Secure behind your router
@@ -350,7 +360,7 @@ cat ~/Library/Application\ Support/Claude/claude_desktop_config.json
 **4. Test mcp-remote manually:**
 
 ```bash
-npx -y mcp-remote http://192.168.1.100:3235/sse
+npx -y mcp-remote http://192.168.1.100:3235/sse --header "Authorization: Bearer your-api-key"
 # Should connect and wait for input
 ```
 
@@ -364,6 +374,7 @@ docker compose -f docker-compose-remote.yml logs
 # - MQTT broker unreachable
 # - Port already in use
 # - TRANSPORT_MODE not set to 'http'
+# - API_KEY not set (required in HTTP mode)
 ```
 
 ### Timestamps not updating
@@ -418,7 +429,7 @@ ssh USER@SERVER
 cd /opt/zigbeeMCP
 cp .env.example .env
 nano .env
-# Set: TRANSPORT_MODE=http, API_KEY= (empty!)
+# Set: TRANSPORT_MODE=http, API_KEY=<output of: openssl rand -hex 32>
 
 # 3. Start container
 docker compose -f docker-compose-remote.yml up -d
@@ -435,7 +446,9 @@ curl http://localhost:3235/health
   "mcpServers": {
     "zigbee2mqtt": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "http://192.168.1.100:3235/sse"]
+      "args": ["-y", "mcp-remote", "http://192.168.1.100:3235/sse",
+               "--header", "Authorization: Bearer ${API_KEY}"],
+      "env": { "API_KEY": "your-api-key-from-env" }
     }
   }
 }
@@ -447,17 +460,19 @@ curl http://localhost:3235/health
 
 ## Security
 
-### In Local Network:
+### API key is required
 
-✅ **No API key needed** - All devices in LAN are trusted
+The HTTP endpoint can switch and control your Zigbee devices, so `API_KEY` is mandatory in HTTP mode — the server refuses to start without it. Even inside a home network, every device (and potentially every website opened in a browser on that network) could otherwise reach it.
+
+✅ **Use a long random key** - e.g. `openssl rand -hex 32`
 ✅ **NAT protects** - Not accessible from outside
-✅ **HTTP OK** - No sensitive data, only device status
+⚠️ **Plain HTTP** - The key is sent unencrypted; only use this inside a trusted network
 
 ### For Internet Access:
 
 ⚠️ Then **DO NOT** use this method!
 → Use SSH tunnel instead (see SERVER-DEPLOYMENT.md)
-→ Or enable API_KEY in .env
+→ Or put the server behind a reverse proxy with HTTPS
 
 ---
 
