@@ -6,6 +6,8 @@ Changes that are not released yet go under `Unreleased`. The [release workflow](
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-13
+
 The first release with a ready-made Docker image and an npm package. It also brings the current MCP transport (Streamable HTTP), many fixes from the community, a test suite and much shorter documentation.
 
 ### Breaking changes
@@ -64,4 +66,5 @@ Thanks to @javiernaval, @stackdiver, @Zuz666, @hostrup, @paulomac1000, @bkww and
 
 First version, without a tagged release: MCP server with device discovery via MQTT, a SQLite cache, stdio and HTTP+SSE transports, and a Docker setup.
 
-[Unreleased]: https://github.com/ichbinder/MCP2ZigBee2MQTT/commits/main
+[Unreleased]: https://github.com/ichbinder/MCP2ZigBee2MQTT/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/ichbinder/MCP2ZigBee2MQTT/releases/tag/v2.0.0
